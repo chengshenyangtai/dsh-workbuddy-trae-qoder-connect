@@ -66,7 +66,7 @@ node scripts/export-trae-plain.mjs --list       # 看本机数据目录的登录
 前置：DSH 桌面版、Node ^22.19 或 ≥24。在 DSH 插件页粘贴仓库地址，重启一次 DSH，再配凭据：
 
 ```
-https://github.com/chengshenyangtai/dsh-workbuddy-trae-qoder-connect
+https://github.com/ftkey/dsh-workbuddy-trae-qoder-connect
 ```
 
 ## 配凭据：把一句话发给 AI
@@ -111,4 +111,4 @@ WorkBuddy 登录要轮询到成功为止。完成后汇报各渠道状态与模�
 
 ## 来源与许可
 
-基于 [yembors64632/dsh-connect](https://github.com/yembors64632/dsh-connect)（MIT），致谢见 [NOTICE](NOTICE)。本插件 MIT 许可。
+本仓库：[ftkey/dsh-workbuddy-trae-qoder-connect](https://github.com/ftkey/dsh-workbuddy-trae-qoder-connect)。基于 [yembors64632/dsh-connect](https://github.com/yembors64632/dsh-connect)（MIT），致谢见 [NOTICE](NOTICE)。本插件 MIT 许可。
