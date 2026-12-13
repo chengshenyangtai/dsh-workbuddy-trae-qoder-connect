@@ -32,9 +32,28 @@
  *   node scripts/export-trae-plain.mjs                  # 自动挑（有 Trae CN IDE 就用它）
  *   node scripts/export-trae-plain.mjs --app cn         # 指定导 Trae CN IDE（推荐）
  *   node scripts/export-trae-plain.mjs --app solo       # 只在旧 SOLO 客户端还在时有用
+ *   node scripts/export-trae-plain.mjs --slot trae2     # 导到多账号槽位 trae2（第二个账号）
+ *   node scripts/export-trae-plain.mjs --slot trae      # 导到第一个槽位（默认，历史落点）
+ *   node scripts/export-trae-plain.mjs --slot trae2 --data-dir "C:\Users\a\AppData\Roaming\Trae CN"
+ *                                                       # 从另一个 Windows 用户下的 Trae 数据导出
  *   node scripts/export-trae-plain.mjs --list           # 只列各产品的登录态，不写文件
  *   node scripts/export-trae-plain.mjs --check          # 体检当前要导的那份，不写文件
  *   node scripts/export-trae-plain.mjs --out DIR        # 自定义输出目录（此时不再镜像到 connect-auth）
+ *
+ * ## 多账号槽位（`--slot`）
+ *
+ * 插件侧 Trae 现在是多实例：一个槽位 = 一个 Trae 账号，槽位 id 即 provider id。
+ * 第一个槽位沿用历史 id `trae`（不改任何落点，老快照照旧生效），新增槽位是
+ * `trae2`、`trae3`…。导出脚本按槽位分目录写：
+ *
+ *   槽位          凭据（插件真正读的那份）        模型目录
+ *   trae          ~/.dsh/connect-auth/trae.json    ~/.dsh/trae-cn/models.json
+ *   trae2         ~/.dsh/connect-auth/trae2.json   ~/.dsh/trae-cn/trae2/models.json
+ *   trae3（solo） ~/.dsh/connect-auth/trae3.json   ~/.dsh/trae/trae3/models.json
+ *
+ * 换账号 = 在 Trae 桌面端退出、登录另一个账号，再 `--slot trae2` 跑一次；
+ * 插件 30 秒内按新快照重载，不用重启 DSH。两个槽位的目录互不覆盖，所以来回切
+ * 账号不会把彼此的模型列表洗掉。
  *
  * 只读宿主源文件；除 --out 指定的那两份快照（以及默认位置下连带的 connect-auth 镜像）外
  * 不做任何写入。
@@ -160,6 +179,17 @@ function log(...a) { process.stdout.write(a.join(' ') + '\n'); }
  * （2026-10-06 在 Trae SOLO CN Windows 版实测导出成功；2026-10-07 加 Trae CN。）
  */
 function appSupportDir(dirName) {
+  /**
+   * `--data-dir` 只对**本次选中的产品**生效（默认 cn）。
+   *
+   * 不能无条件返回它：`--list` 会同时探 cn 与 solo 两个产品，若都返回同一份目录，
+   * solo 那一行会谎报「有登录态」（把 CN 的登录当成 SOLO 的），而导 solo 时又会
+   * 拿同一份快照写出一个 product 标错的凭据。
+   */
+  if (dataRootOverride !== undefined) {
+    const selected = appKeyRaw === 'solo' ? APPS.solo : APPS.cn;
+    if (dirName === selected.dir) return dataRootOverride;
+  }
   if (process.platform === 'win32') {
     return path.join(process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'), dirName);
   }
@@ -633,6 +663,49 @@ if (appKeyRaw !== '' && appKeyRaw !== 'cn' && appKeyRaw !== 'solo') {
 const outIdx = args.indexOf('--out');
 const checkOnly = args.includes('--check');
 const listOnly = args.includes('--list');
+/**
+ * `--slot`：多账号槽位 id。规则与插件侧 channel-registry.js 的
+ * `TRAE_SLOT_PATTERN` 逐字一致 —— `trae`（第一个）或 `trae<N>`（N≥2）。
+ * 不接受 `trae1`：号 1 就是 `trae` 本身，两种写法会让凭据/目录分叉。
+ */
+const slotIdx = args.indexOf('--slot');
+const slotRaw = slotIdx !== -1 ? String(args[slotIdx + 1] ?? '').trim() : '';
+if (slotRaw !== '' && !/^trae(?:[2-9]\d*)?$/.test(slotRaw)) {
+  log(`用法错误：--slot 只接受 trae 或 trae<N>（N≥2），收到 "${args[slotIdx + 1]}"`);
+  process.exit(2);
+}
+const slot = slotRaw === '' ? 'trae' : slotRaw;
+
+/**
+ * `--data-dir`：从**另一份 Trae 数据根**导出（同一台机器上的另一个 Windows 用户目录、
+ * 便携版、或拷贝出来的一份数据）。
+ *
+ * 为什么需要它：Trae 的登录态在 `%APPDATA%\<产品目录>\User\globalStorage\` 里，
+ * 而 `%APPDATA%` 是**每个 Windows 用户各一份**。本插件的多账号槽位按「同一台机器上
+ * 不同 Trae 账号」设计，最省事的取数方式就是：让第二个账号在另一个 Windows 用户下登录，
+ * 然后：
+ *
+ *   node scripts/export-trae-plain.mjs --slot trae2 \
+ *     --data-dir "C:\Users\a\AppData\Roaming\Trae CN"
+ *
+ * 指向的是该产品的**数据目录本身**（含 `User\globalStorage\`），不是 `%APPDATA%`。
+ * 只读该目录里的 storage.json / state.vscdb，输出仍写当前用户的 `~/.dsh/`。
+ */
+let dataRootOverride;
+const dataDirIdx = args.indexOf('--data-dir');
+if (dataDirIdx !== -1) {
+  const raw = String(args[dataDirIdx + 1] ?? '').trim();
+  if (raw === '') {
+    log('用法错误：--data-dir 需要一个目录路径');
+    process.exit(2);
+  }
+  const resolved = path.resolve(raw);
+  if (!fs.existsSync(resolved)) {
+    log(`用法错误：--data-dir 指向的目录不存在：${resolved}`);
+    process.exit(2);
+  }
+  dataRootOverride = resolved;
+}
 
 /**
  * 选产品：显式 `--app` > 自动（装了 Trae CN IDE 就用它，否则退回历史 SOLO 目录）。
@@ -695,11 +768,18 @@ if (pj === undefined) {
   log(`  packageType  : ${pj.packageType ?? '?'}  nameLong=${pj.nameLong ?? '?'}  appId=${target.appId}  buildId=${target.appVersionCode}  appVersion=${target.appVersion}`);
 }
 
-const defaultOutDir = path.join(os.homedir(), '.dsh', target.outSubdir);
+/**
+ * 默认输出目录：第一个槽位是历史路径（`<subdir>/`），新增槽位按 id 分子目录
+ * （`<subdir>/<slot>/`）。插件侧 `defaultCatalogPath(product, slotId)` 是同一个规则。
+ */
+const defaultOutDir = slot === 'trae'
+  ? path.join(os.homedir(), '.dsh', target.outSubdir)
+  : path.join(os.homedir(), '.dsh', target.outSubdir, slot);
 const outDir = outIdx !== -1 && args[outIdx + 1] ? path.resolve(args[outIdx + 1]) : defaultOutDir;
 
 log('Trae 凭据快照导出');
 log('  产品         :', `${target.id} —— ${target.label}`);
+log('  槽位         :', slot, slot === 'trae' ? '（第一个槽位，历史落点）' : '（独立账号槽位）');
 log('  storage.json :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'storage.json'));
 log('  state.vscdb  :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'state.vscdb'));
 log('  输出目录     :', outDir);
@@ -735,6 +815,15 @@ const credential = {
   host: session.host ?? target.accountBase,
   deviceId: session.deviceId ?? '',
   account: session.account ?? {},
+  /**
+   * 这份快照是**从哪个数据目录**读出来的。
+   *
+   * 用途一：面板「更新模型」重跑导出时，`lib/index.js` 会读回这个字段并原样传
+   * `--data-dir` —— 否则多账号槽位（账号登录在另一个 Windows 用户下）一刷新就会
+   * 被当前用户的 Trae 登录态覆盖成另一个号。
+   * 用途二（下面那段守卫）：同一槽位重导时用来分辨"换号"与"导错目录"。
+   */
+  dataDir: appSupportDir(target.dir),
 };
 
 log('凭据:');
@@ -757,6 +846,40 @@ if (models === undefined) {
   for (const m of models) {
     const fns = Object.keys(m.reasoningByGroup ?? {}).filter((g) => m.reasoningByGroup?.[g]?.support_thinking === true);
     log(`  ${m.id.padEnd(28)} ${String(m.name).padEnd(22)} ctx=${m.contextWindow} img=${m.supportsImages} 档位组=${fns.join(',') || '-'}`);
+  }
+}
+
+/**
+ * 这个槽位**上次**绑定的账号/数据目录 —— 防"把 A 账号的快照写进 B 账号的槽位"。
+ *
+ * 真实场景：多账号槽位 trae2 的账号登录在另一个 Windows 用户下，如果忘了 `--data-dir`，
+ * 导出读到的是当前用户的 Trae 登录态，会把另一个号悄悄覆盖进 trae2 —— 面板上那一行
+ * 还是"已登录"，只是账号换了，极难发现。所以：
+ *   · 同一条数据目录重新登录（换号）→ 允许，只提示；
+ *   · 账号不同 **且** 数据目录不同 → 判定为导错目录，拒绝覆盖（`--force` 才写）；
+ *   · 老快照没有 `dataDir` 字段 → 只能按 uid 判，同样拒绝，提示加 `--force`。
+ */
+const pluginCredentialPath = path.join(os.homedir(), '.dsh', 'connect-auth', `${slot}.json`);
+/** 只有会镜像到 connect-auth 的写入才需要下面这段守卫；`--out` 指到别处不碰插件凭据。 */
+const willMirror = path.resolve(outDir) === path.resolve(defaultOutDir);
+let previous;
+try { previous = JSON.parse(fs.readFileSync(pluginCredentialPath, 'utf8')); } catch { previous = undefined; }
+const previousDataDir = typeof previous?.dataDir === 'string' ? previous.dataDir : undefined;
+const previousUserId = typeof previous?.userId === 'string' ? previous.userId : undefined;
+const sameSource = previousDataDir !== undefined && path.resolve(previousDataDir) === path.resolve(credential.dataDir);
+const sameAccount = previousUserId === undefined || previousUserId === credential.userId;
+if (willMirror && previous !== undefined && !sameAccount) {
+  if (sameSource) {
+    log(`  ⚠️ 槽位 ${slot} 的账号从 uid ${previousUserId ?? '?'} 变为 ${credential.userId}（同一数据目录重新登录，允许）`);
+  } else if (!checkOnly && !args.includes('--force')) {
+    log('');
+    log(`✗ 拒绝写槽位 ${slot}：上次是 uid ${previousUserId ?? '?'}（数据目录 ${previousDataDir ?? '未记录'}），`);
+    log(`  这次读到的是 uid ${credential.userId}（数据目录 ${credential.dataDir}）。`);
+    log('  多账号槽位多半是忘了 --data-dir，会把另一个账号的快照写进本槽位。');
+    log('  确认要换号/换目录：加 --force 重跑；只想看一眼：用 --check。');
+    process.exit(3);
+  } else {
+    log(`  ⚠️ 槽位 ${slot} 的账号/数据目录与上次不同（上次 uid ${previousUserId ?? '?'}，${previousDataDir ?? '未记录'}）`);
   }
 }
 
@@ -789,16 +912,16 @@ log('已写入 (0600):', modelsPath);
  * 所以：outDir 就是这个产品的默认输出目录时，额外镜像一份到 connect-auth/；
  * 若用户用 --out 指定了别处，则尊重 --out，不再多写。
  *
- * ⚠️ connect-auth/trae.json 是**两条产品线共用**的一个文件 —— 这正是「切换」的机关：
- * 最后一次导出者赢。插件靠文件里的 `product` 字段跟着换整套接线，所以不会
- * 出现「CN 的 token 配 SOLO 的 function」。想看当前生效的是哪个，读这个文件的 `product`，
- * 或看 `$DSH_HOME/.trae-connect-state.json` 的 `product` / `productLabel`。
+ * 多槽位后每个槽位各写自己的 `connect-auth/<slot>.json`（`trae` 仍是 `trae.json`）。
+ * 同一个槽位内部仍是「最后一次导出者赢」：插件靠文件里的 `product` 字段整套切换接线，
+ * 所以不会出现「CN 的 token 配 SOLO 的 function」。想看当前生效的是哪个，读这个文件的
+ * `product`，或看该槽位的状态文件（`trae` → `.trae-connect-state.json`，
+ * 其余 → `.trae<N>-connect-state.json`）的 `product` / `productLabel`。
  */
-const pluginCredentialPath = path.join(os.homedir(), '.dsh', 'connect-auth', 'trae.json');
 if (path.resolve(outDir) === path.resolve(defaultOutDir)) {
   fs.mkdirSync(path.dirname(pluginCredentialPath), { recursive: true, mode: 0o700 });
   fs.writeFileSync(pluginCredentialPath, JSON.stringify(credential, null, 1), { mode: 0o600 });
-  log('已写入 (0600):', pluginCredentialPath, '  ← dsh-connect 插件默认读取路径（当前产品：' + credential.product + '）');
+  log('已写入 (0600):', pluginCredentialPath, `  ← 槽位 ${slot} 的插件默认读取路径（当前产品：` + credential.product + '）');
 } else {
   log('\n（--out 指向别处，未镜像到', pluginCredentialPath, '；要让插件用这份快照，把 credentialFile 配置项指到', credPath, '）');
 }
@@ -806,5 +929,6 @@ if (path.resolve(outDir) === path.resolve(defaultOutDir)) {
 log('');
 log('生效说明:');
 log('  插件按 30 秒一轮巡检重读凭据与目录，**不用重启 DSH**。');
-log(`  模型目录: ~/.dsh/${target.outSubdir}/models.json（产品 ${target.id}）`);
-log('  容器内路径: /root/.dsh/ 下同构；当前产品切换状态可在 ~/.dsh/.trae-connect-state.json 里核对。');
+log(`  模型目录: ${path.join(outDir, 'models.json')}（产品 ${target.id}，槽位 ${slot}）`);
+log(`  状态文件: ~/.dsh/${slot === 'trae' ? '.trae-connect-state.json' : `.${slot}-connect-state.json`}`);
+log('  容器内路径: /root/.dsh/ 下同构。');

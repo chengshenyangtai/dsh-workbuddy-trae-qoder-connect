@@ -2,6 +2,76 @@
 
 修 bug 是欠账还清，不算卖点，所以单独记在这里。每条都能在 git log 里对上。
 
+## 2026-12
+
+- **多槽位下第二个 Trae 账号「签到失败」**（用户报，2026-12-14）：面板显示可签，
+  点下去得到 `9095 当前设备今日已经签到，请明日再来哦～`，被当成失败。
+  - **根因是判据少了一半**：Trae 的签到状态有两个字段，厂商 App 自己的状态机是
+    `checked_in === true || did_checked_in === true ? "signed" : ...`（`resources/app/out/main.js`）。
+    插件只看 `checked_in`，而**同一台设备上的第二个账号**恰好是
+    `checked_in:false` + `did_checked_in:true` —— 设备今天已签过，账号维度没置位。
+    于是被误判成「可签」，点一下才被上游用 9095 拒掉。而 Trae 客户端对同一份状态显示「已签到」。
+  - 修法两处：预检 `did_checked_in` 也算已签（直接 `already-claimed`，不打上游写接口）；
+    claim 的 9095 归成**幂等成功** `already-claimed`（面板打开时自动签到会把两个槽位**并发**领取，
+    慢的那个必然拿到 9095，光靠预检堵不住竞态）。面板行的 `checkinOf` 同步按
+    `checked_in || did_checked_in` 判 `done`，并给一句「本设备今日已签到（同机多账号共用一次）」。
+  - 这是**上游按设备计算的规则**，不是插件缺陷：同一台机器上的多个 Trae 账号每天只有一次签到额度，
+    谁先领谁成功。换一台物理设备登录第二个账号就会各自独立。
+
+- **升级到 DSH 0.3.0-rc.1，并给 Trae 加了多账号槽位**（用户要求「支持当前 0.3 + Trae 多槽位」）：
+  - **整包在 0.3 上根本不加载**：包没有 `engines.dsh`，7 个 `@deepseek-ai/dsh-*` peer 范围止于
+    `^0.2.0-rc.2`。DSH 0.3 的兼容性判定在「没有 `engines.dsh`」时逐个检查这些 peer（`optional`
+    不豁免），于是 profile 把整个 bundle 放进 `skippedBundles`：宿主、客户端一行都不跑，日志只有一条
+    `skipping profile bundle ... is incompatible`。现在写死 `engines.dsh: ^0.3.0-rc.1`（有它时 peer
+    规则被整体忽略），peer 范围同时补上 `0.3.0-rc.1`；pi-ai 跟到 `^1.9.0`、schemastery `~3.20.0`、
+    cordis `~4.2.0`、react `^19.3.1`。
+  - **带图请求在 0.3 上必失败**：三个 provider 手工构造的 profile 只给了 0.2 的
+    `requestImageMaxBytes`，而 0.3 的 `PiAiAdapter` 直接读 `requestImageBudgetCount` 算单图上限
+    （`maxRequestImageBytes / requestImageBudgetCount / 4 * 3`）。缺它 → `NaN` → 附件层回
+    `Image request maxImageBytes must be a positive integer.`，症状却像「模型不支持读图」。
+    现在三个渠道统一补齐 `requestImageBudgetCount: 15`、`maxImageBytes`、`maxRequestImages`、
+    `imageOffloadCountQuantum`（`requestImageMaxBytes` 保留给旧版本读）。
+  - **插件路由在 0.2.2-rc.2+ 默认要认证**：`webServer.register()` 的 `auth` 默认值成了 `required`，
+    没带 DSH 认证 Cookie 的请求在路由匹配前就被 503。而本插件的面板是「宿主进程 fetch 自己的
+    `/plugins/*` 子路由再聚合」—— 那些内部请求不带任何凭据，默认策略会让整张面板变成
+    「所有渠道 unavailable」。所有注册点显式写 `auth: "anonymous"`；认证本来就由 handler 自己的
+    回环守卫（Host + Origin）负责。
+  - **设置入口在 0.3 全部消失**：`settings.plugin.item`（0.1.x）与 `settings.plugins.tab`（0.2）
+    都已删除，而 `slots.inject` 对未声明的插槽**静默不回调**（不报错、不打日志）。客户端改挂
+    0.3 的 `settings.section`（设置页整页），侧栏入口 `sidebar.footer.action` 保留。
+  - **bundle 配置页永不渲染**：`plugins.bundle.config` 的派发键是 **bundle 包名**（0.3 用
+    `entryKey: pkg.name`），而三合一时包名改成 `dsh-workbuddy-trae-qoder-connect` 后，注册里
+    仍写死旧名 `dsh-workbuddy-connect`。现在统一用 `BUNDLE_NAME` 常量，它就是包名。
+  - 客户端 `dsh.client.inject`：删掉已删除的 `dsh-client-ui-settings-plugins`，补上 0.3 插件页的
+    owner `dsh-client-ui-plugin-manager`；错误 token 名 `--dsw-alias-state-warning-primary` 改为
+    0.3 的 `--dsw-alias-state-warn-primary`。
+  - **Trae 多账号槽位**：与 WorkBuddy 同形，一个槽位 = 一个 Trae 账号，槽位 id 即 provider id。
+    第一个槽位**逐字沿用** `trae`（凭据 `connect-auth/trae.json`、目录 `<subdir>/models.json`、
+    状态 `.trae-connect-state.json`、无编号路由）—— 已选中的 `trae/<model>` 不失效、旧快照不用重导；
+    新增槽位是 `trae2`、`trae3`…（凭据/目录/状态/路由全部按 id 隔离）。不接受 `trae1`：号 1 就是
+    `trae` 本身，两种写法会让凭据与路由分叉。
+  - 注册表 `CHANNEL_KINDS.trae.multi` 打开；`normalizeEntry` 按 `trae`/`trae<N>` 校验；`channelOf`
+    的 provider 直接取槽位 id；`connect-auth/trae<N>.json` 孤儿凭据会被自动收纳成槽位；面板
+    「添加渠道」返回 `nextTraeId`，trae 行也给了可编辑的 id 输入框。
+  - 导出脚本新增 `--slot <id>`：首槽位不传（保持历史落点），新槽位写
+    `connect-auth/<id>.json` 与 `<subdir>/<id>/models.json`；面板「更新模型」按渠道 id 找对应槽位句柄。
+  - 导出脚本新增 `--data-dir <产品数据目录>`：从**另一个 Windows 用户**（或便携版/拷贝）的
+    Trae 数据根导出，`--slot` 与 `--data-dir` 可组合。用途是「第二个 Trae 账号登录在另一个
+    用户下」这种真实场景 —— 以前只能切当前桌面会话再导。`--list` 不会把这份数据错报成
+    solo 产品的登录态（只对本次选中的产品生效）。
+  - 配套两处防呆：凭据快照记录 `dataDir`，面板「更新模型」重跑导出时**自动回放同一个
+    `--data-dir`**（否则多账号槽位一刷新就会被当前用户的登录态覆盖成另一个号）；脚本在
+    「账号不同且数据目录不同」时**拒绝写**（exit 3，`--force` 才换号），避免把 A 号快照
+    写进 B 槽位却仍显示"已登录"。
+  - `apply` 改成逐槽位启动（每条 shim/adapter/定时器/状态文件独立，失败只影响自己），
+    `forceRefresh(channelId)` 按渠道 id 分派；`INERT_AUTH.authContext` 补 pi-ai 1.9 的 `fileExists()`。
+  - **探针**：新增 `verify-trae-slots-03.mjs`（55 项，注册表规则 + 每槽位路径/状态/路由 + 0.3 门槛
+    + 客户端 seam + 导出脚本）。顺带修了三处**与本改动无关但一直在误红**的探针：`_installed.mjs`
+    在没装插件时回落到仓库源码（而不是指向不存在的 profile 路径）；`verify-shim-cancel-wiring`
+    把绝对路径又拼了一次仓库根（三个用例以 ENOENT 变红，看着像接线没了）；`verify-attachment-wiring`
+    的仓库根写死在 `~/.dsh/repos/<包名>`。另外把两条依赖外部数据的断言改成「缺快照跳过」
+    （SOLO 快照、Trae 目录轮换后下架的 `kimi-k2.8-preview`）。
+
 ## 2026-10
 
 - **重写上一版对「11128 渠道校验」的修复 —— 上一版是错的，且探针把我骗过去了**（2026-10-21 当天两次用户报告）：

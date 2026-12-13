@@ -103,19 +103,16 @@ await ok("中途断开：**会** abort 上游（不再继续生成/计费）", a
 });
 
 // —— 源码契约：三个 shim 都接这条线，且没有残留 req.on("close") ——
-const read = (rel) => {
-  const p = rel.startsWith(os.homedir())
-    ? rel
-    : path.join(REPO, rel);
-  return fs.readFileSync(p, "utf8");
-};
 const SRC = process.argv.includes("--installed")
   ? path.join(os.homedir(), ".dsh", "profiles", "desktop", "node_modules", process.env.DSH_CONNECT_DIR ?? "dsh-workbuddy-trae-qoder-connect")
   : REPO;
 
 for (const rel of ["lib/providers/qoder/index.js", "lib/providers/trae/index.js", "lib/providers/workbuddy/index.js"]) {
   await ok(`${rel}：abortOnClientDisconnect 接线存在、无 req.on("close") 残留`, () => {
-    const src = read(path.join(SRC, rel));
+    // ⚠️ 这里曾经是 `read(path.join(SRC, rel))`，而 `read()` 内部又把相对路径拼到 REPO
+    // 上 —— SRC 已是绝对路径，于是变成 `REPO\REPO\lib\...`，三个用例都以 ENOENT
+    // 变红（看起来像"接线不存在"）。直接读绝对路径。
+    const src = fs.readFileSync(path.join(SRC, rel), "utf8");
     assert(/abortOnClientDisconnect\(res,\s*controller\)/.test(src), `${rel} 没有调用 abortOnClientDisconnect`);
     assert(!/req\.on\(\s*["']close["']/.test(src), `${rel} 仍残留 req.on("close")`);
   });

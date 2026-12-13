@@ -31,7 +31,8 @@
 
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * 源码目录：默认读**仓库自身**（相对本脚本），所以它校验的是真正被提交的那份；
@@ -43,7 +44,13 @@ import { join } from 'node:path';
  * 于是它们只能证明「现在跑着的是好的」，证明不了「提交上去的是对的」。
  */
 const USE_INSTALLED = process.argv.includes('--installed');
-const REPO_ROOT = join(homedir(), '.dsh', 'repos', 'dsh-workbuddy-trae-qoder-connect');
+/**
+ * 仓库根 —— 必须是**本文件所在仓库**，不能是 `~/.dsh/repos/<包名>`。
+ *
+ * 早先写的是后者（当初用软链把仓库挂进 ~/.dsh 的开发机形状）。换台机器 clone 下来
+ * 就直接 ENOENT，报错还是"trae 读不到 lib/providers/trae/index.js"，看着像源码没了。
+ */
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = USE_INSTALLED
   ? join(homedir(), '.dsh', 'profiles', 'desktop', 'node_modules', process.env.DSH_CONNECT_DIR ?? 'dsh-workbuddy-trae-qoder-connect', 'lib', 'providers')
   : join(REPO_ROOT, 'lib', 'providers');

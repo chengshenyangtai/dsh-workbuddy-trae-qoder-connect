@@ -36,6 +36,19 @@ DeepSeek Harness。要点：
 - 上下文窗口默认取上游声明的**最大**档（`useMaximumContextWindow`，面板可关）；
   这条偏好读的是**面板那段 `Config`**，由 `lib/index.js` 经
   `workbuddy.setPreferences(hubPreferences)` 注入 —— 子模块自己的 `Config` 宿主从不投影。
+- **多账号槽位（与 WorkBuddy 同形）**：一个槽位 = 一个 Trae 账号，槽位 id 即 provider id。
+  第一个槽位沿用历史 id `trae`（凭据 `connect-auth/trae.json`、目录 `<subdir>/models.json`、
+  状态 `.trae-connect-state.json`、路由 `/plugins/dsh-trae-connect/{status,checkin}`），
+  新增槽位是 `trae2`、`trae3`…（凭据 `connect-auth/<id>.json`、目录 `<subdir>/<id>/models.json`、
+  状态 `.<id>-connect-state.json`、路由 `/plugins/dsh-trae-connect/<N>/{status,checkin}`）。
+  每个槽位各自一条回环 shim、一份凭据巡检、一份倍率状态；`apply` 逐个启动并隔离失败。
+  路由号推导与注册表校验在 `lib/channel-registry.js`（面板与 provider 共用同一份，禁止各算一套）。
+- **DSH 0.3 适配**：`engines.dsh: ^0.3.0-rc.1`（无它整包被跳过）；手写 profile 需补齐
+  `requestImageBudgetCount`/`maxImageBytes`/`maxRequestImages`/`imageOffloadCountQuantum`
+  （0.3 的 `PiAiAdapter` 直接读这些字段，缺 `requestImageBudgetCount` 会让单图字节上限变成
+  `NaN`、所有带图请求在附件层失败）；插件路由显式 `auth: "anonymous"`（0.2.2-rc.2 起默认
+  `required`，而面板靠宿主内 `fetch` 扇出自己的子路由）；客户端设置页改挂 `settings.section`，
+  bundle 配置页的 key 必须是包名。
 
 ## WorkBuddy 工具破损修复（原 repairToolPairing 长注释，2026-10-08）
 
