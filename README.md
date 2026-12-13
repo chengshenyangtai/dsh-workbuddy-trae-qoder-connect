@@ -46,7 +46,7 @@
 | **WorkBuddy** | 个人版多账号（槽位不限）+ 企业版 | 每日签到领积分 | 脚本生成授权链接，浏览器登录 |
 | **WorkBuddy AI 国际版** | 国际版客户端全部模型（GPT-6 / Gemini-3.x / GLM-5.3 / Kimi-K3 / Grok-4.7…） | **限时免费模型**，如 `deepseek-v4.1-flash`（倍率 `x0.00`） | 装客户端后扫码登录，或勾选跟随桌面客户端的登录态 |
 | **Qoder CN** | 账号下全部模型 | 每日签到活动 | 官方 PAT，或直接用桌面 App 的登录态 |
-| **Trae CN** | IDE 里的全部模型 | 每日签到领积分 | 本机客户端凭据导出 |
+| **Trae CN** | IDE 里的全部模型；**账号槽位不限**（`trae`、`trae2`、`trae3`…，每个槽位一套凭据/目录/状态/路由） | 每日签到领积分 | 本机客户端凭据导出（`--slot trae2` 导到指定槽位） |
 
 国际版（`www.workbuddy.ai`）和国区版是**两个独立客户端**，模型阵容差别很大——国际版有 `gpt-6-astra` / `grok-4.7` / `deepseek-v4.1-flash` 这些国区没有的，国区有 `deepseek-v3-2-volc` 等。装了哪个就自动读哪个；两个都装就两个渠道并排。每个国际版槽位还能单独选**跟随桌面客户端的登录态**（适合只有一份账号）还是**只认自己的凭据**（多账号时的默认，扫码登录互不干扰）。
 
@@ -56,14 +56,28 @@
 
 ```bash
 node scripts/export-trae-plain.mjs --app cn     # Trae CN IDE（默认，也是唯一在用的）
+node scripts/export-trae-plain.mjs --slot trae2 # 第二个 Trae 账号（多账号槽位）
 node scripts/export-trae-plain.mjs --list       # 看本机数据目录的登录态
 ```
 
 并入前导出的旧 SOLO 快照（`$DSH_HOME/trae/`）仍然照常可用、不用重导；`--app solo` 只为还没迁移的机器保留。
 
+**Trae 也支持多账号槽位**（与 WorkBuddy 一致）：第一个槽位沿用历史 id `trae`（已选中的模型、已有快照都不用动），新增槽位是 `trae2`、`trae3`…。每个槽位在面板里独立一行，各有自己的凭据文件、模型目录、状态文件、签到与「禁用模型」开关；换账号 = 在 Trae 客户端退出、登另一个号，再 `--slot trae2` 跑一次导出，30 秒内热生效、不用重启 DSH。**槽位 id 就是 provider id**，所以模型按 `trae/<model>` 或 `trae2/<model>` 分组显示。
+
+⚠️ **Trae 的签到按设备计**：同一台机器上的多个账号每天只有一次签到额度，先领的账号成功、其余显示「已签到（本设备今日已签到）」，第二天重置。要两个号各自领，得让它们在不同物理设备上登录。
+
+第二个账号在**另一个 Windows 用户**下登录时（Trae 的登录态跟着 `%APPDATA%` 走），用 `--data-dir` 直接指向那个用户的数据目录，不必切当前桌面会话：
+
+```bash
+node scripts/export-trae-plain.mjs --slot trae2 --data-dir "C:\Users\a\AppData\Roaming\Trae CN"
+node scripts/export-trae-plain.mjs --slot trae2 --data-dir "C:\Users\a\AppData\Roaming\Trae CN" --check   # 先看不写
+```
+
+导出脚本会先解密、打印目标账号的 `userId` / 用户名，再写 `connect-auth/trae2.json` 与 `trae-cn/trae2/models.json`；**provider 拓扑是装载期定的，新增槽位后仍需重启一次 DSH** 才会出现在模型选择器里（面板认证页会立刻显示“已配置”）。
+
 ## 安装
 
-前置：DSH 桌面版、Node ^22.19 或 ≥24。在 DSH 插件页粘贴仓库地址，重启一次 DSH，再配凭据：
+前置：**DSH 0.3.x**（`engines.dsh: ^0.3.0-rc.1`，0.2 及更早会被宿主拒绝加载）、Node ^22.19 或 ≥24。在 DSH 插件页粘贴仓库地址，重启一次 DSH，再配凭据：
 
 ```
 https://github.com/chengshenyangtai/dsh-workbuddy-trae-qoder-connect
@@ -82,7 +96,7 @@ WorkBuddy 登录要轮询到成功为止。完成后汇报各渠道状态与模�
 
 ## 面板
 
-渠道中心 → 设置页：自动签到开关；停用渠道（模型隐藏、不参与签到，凭据保留，随时开回来）；模型勾选「已选 X / 共 N」（改完即生效）；档位实测入口（上游不声明的少数模型用）；侧栏入口开关。「更新模型」按钮按渠道独立刷新。
+三个入口，同一份面板：**左侧栏「渠道中心」**（常驻）、**设置页 → 渠道中心**（DSH 0.3 的 `settings.section`）、**插件页 → 本插件 → 配置**（`plugins.bundle.config`，WorkBuddy 详细卡片）。面板里有：自动签到开关；停用渠道（模型隐藏、不参与签到，凭据保留，随时开回来）；模型勾选「已选 X / 共 N」（改完即生效）；档位实测入口（上游不声明的少数模型用）；侧栏入口开关。「更新模型」按钮按渠道独立刷新。
 
 ## 背后怎么做的
 
@@ -102,7 +116,7 @@ WorkBuddy 登录要轮询到成功为止。完成后汇报各渠道状态与模�
 
 ## 开发与验证
 
-- **27 个确定性验证脚本、418 项断言**，不依赖网络、离线可跑，当前全绿；另有 3 个活体脚本做真实上游单点实测。清单与探针纪律见 [probes/README.md](probes/README.md)
+- **28 个确定性验证脚本、477 项断言**，不依赖网络、离线可跑，当前全绿；另有 3 个活体脚本做真实上游单点实测。清单与探针纪律见 [probes/README.md](probes/README.md)
 - 每处修复都做过**反向验证**：把修复撤掉，对应断言必须变红（`node scripts/reverse-verify-bugfix.mjs`，当前 23 项全部按预期变红）
 - 改完代码用 `node scripts/sync-to-profile.mjs` 同步到 profile 里跑着的那份（`--check` 只报差异）。仓库侧的 `lib/**` 与安装副本之间是硬链接，而编辑器"写新文件再改名"会把链接断开——不同步就会出现「改了但重启后没生效」
 - 这两个脚本是**维护者工具**，不随安装包分发（`package.json` 的 `files` 里显式排除）：`probes/`、`docs/`、`assets/` 同理，用户装到的只有 `lib/` + `cordis.patch.yml` + 三个面向用户的 CLI（导出 Trae 登录态 / 解 Trae 凭据 / WorkBuddy 扫码登录）

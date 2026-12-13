@@ -53,14 +53,15 @@ fs.mkdirSync(SANDBOX, { recursive: true });
 // 沙箱根声明 ESM：原包靠 package.json 的 "type":"module"，拷出来必须自己补，
 // 否则 .js 被当 CommonJS，import 直接语法错。
 fs.writeFileSync(path.join(SANDBOX, 'package.json'), JSON.stringify({ name: 'trae-provider-sandbox', type: 'module', private: true }, null, 1));
-// 只拷 trae provider 与它 import 的 shared/*.js：垫片 `withLegacyImageBudget` 在
-// shared/http.js，`readBody`/`pollInterval`/`writeState` 在 shared/node.js。
+// 只拷 trae provider 与它 import 的本地模块：垫片 `withLegacyImageBudget` 在
+// shared/http.js，`readBody`/`pollInterval`/`writeState` 在 shared/node.js，
+// 槽位路由/号推导在 channel-registry.js（多槽位后 provider 也 import 它）。
 // 不再需要 providers/workbuddy/**（它会把 variants-CnrmSn0Q.js 一并拖进来）。
 //
 // ⚠️ 这份清单**按目录扫**而不是手写：以前是写死的两个路径，2026-10-08 把三个
 // 重复函数提到 shared/node.js 之后探针直接 ERR_MODULE_NOT_FOUND。扫描能自动跟上
 // 后续的拆分，不必每次记得改这里。
-for (const rel of fs.readdirSync(path.join(SRC_ROOT, 'lib/shared')).filter((f) => f.endsWith('.js')).map((f) => `lib/shared/${f}`).concat(['lib/providers/trae/index.js'])) {
+for (const rel of fs.readdirSync(path.join(SRC_ROOT, 'lib/shared')).filter((f) => f.endsWith('.js')).map((f) => `lib/shared/${f}`).concat(['lib/providers/trae/index.js', 'lib/channel-registry.js'])) {
   const dst = path.join(SANDBOX, rel);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(path.join(SRC_ROOT, rel), dst);
@@ -306,7 +307,14 @@ okIf('目录里出现的分组全在白名单内', (cnCatalog?.models ?? []).eve
 })());
 const g53 = (cnCatalog?.models ?? []).find((m) => m.id === 'glm-5.3');
 okIf('glm-5.3 带 per-function 档位与窗口', !!g53?.reasoningByGroup?.solo_agent && !!g53?.contextWindowByGroup?.solo_agent, cnCatalog !== undefined);
-okIf('CN 独占模型 4 个全在', ['glm-5.3-flash', 'glm-5.3-flashx', 'kimi-k2.8-preview', 'qwen3.8-flash'].every((id) => (cnCatalog?.models ?? []).some((m) => m.id === id)), cnCatalog !== undefined);
+/**
+ * CN 独占模型：只钉**长期稳定**的那几个。
+ *
+ * 早先还钉着 `kimi-k2.8-preview`，但 Trae 的目录会轮换（2026-12 本机快照里已换成
+ * `kimi-k3` / `kimi-k3.1-pro`）—— 把上游会下架的 id 写进断言，探针就会在下一次
+ * 目录更新时以"故障"的样子变红。这里保留仍在上游目录里的三个 CN 独占 id。
+ */
+okIf('CN 独占模型仍在目录里', ['glm-5.3-flash', 'glm-5.3-flashx', 'qwen3.8-flash'].every((id) => (cnCatalog?.models ?? []).some((m) => m.id === id)), cnCatalog !== undefined);
 okIf('快照的 defaultFunction 与变体表一致', cnCatalog?.defaultFunction === TRAE_PRODUCTS.cn.defaultFunction, cnCatalog !== undefined, cnCatalog?.defaultFunction);
 /**
  * 目录按产品分文件 —— 两条一起判，比只判「加载成功」强得多。
