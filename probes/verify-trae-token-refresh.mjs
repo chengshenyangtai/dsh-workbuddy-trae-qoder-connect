@@ -7,7 +7,7 @@
  *  2. 并发 resolve() 只刷新一次（轮换后旧值作废，第二次刷新必失败）；
  *  3. 续期失败不改文件，照旧报「已过期」。
  *
- * 反向验证：删掉 createCredentialStore 里的 `refreshing ??=` 去重，【2】必须变红。
+ * 反向验证：删掉 `refreshing ??=` 去重【2】必须变红；锁内不重读文件【5】必须变红。
  */
 
 import assert from "node:assert/strict";
@@ -20,7 +20,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "trae-refresh-"));
 const stub = join(dir, "stub.mjs");
-writeFileSync(stub, "const p = new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : p), apply: () => p, construct: () => p });\nexport default p;\nexport const createProvider = p, openAICompletionsApi = p, PiAiAdapter = p, resolveRetryPolicy = p, resolveDshHome = () => '/nonexistent';\n");
+writeFileSync(stub, [
+  "import { writeFileSync } from 'node:fs';",
+  "const p = new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : p), apply: () => p, construct: () => p });",
+  "export default p;",
+  "export const createProvider = p, openAICompletionsApi = p, PiAiAdapter = p, resolveRetryPolicy = p, resolveDshHome = () => '/nonexistent';",
+  "export async function withFileLock(file, op) { await globalThis.beforeLock?.(file); return op(); }",
+  "export async function writeFileAtomic(file, data, opts) { writeFileSync(file, data, opts); }",
+  "",
+].join("\n"));
 const loader = join(dir, "loader.mjs");
 writeFileSync(loader, `export async function resolve(s, c, n) { return /^@(deepseek-ai|earendil-works)\\//.test(s) ? { url: ${JSON.stringify(pathToFileURL(stub).href)}, shortCircuit: true } : n(s, c); }\n`);
 register(pathToFileURL(loader).href, import.meta.url);
@@ -70,6 +78,20 @@ try {
     globalThis.fetch = async () => new Response(JSON.stringify({ ResponseMetadata: { Error: { Message: "refresh token is invalid" } } }), { status: 400 });
     await assert.rejects(store.resolve(), /过期/u);
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), seed);
+  });
+
+  await check("【5】等锁期间别的进程已续期 ⇒ 用它的结果，不拿作废的旧 refreshToken 再刷", async () => {
+    writeFileSync(file, JSON.stringify(seed));
+    const fresh = { ...seed, token: jwt(now + 86400), refreshToken: "rt-other-process" };
+    globalThis.beforeLock = () => writeFileSync(file, JSON.stringify(fresh));
+    let n = 0;
+    globalThis.fetch = async () => { n += 1; throw new Error("不该刷新"); };
+    try {
+      assert.equal((await store.resolve()).token, fresh.token);
+      assert.equal(n, 0, "拿作废的旧 refreshToken 又刷了一次");
+    } finally {
+      globalThis.beforeLock = undefined;
+    }
   });
 
   await check("【4】未过期 ⇒ 不打网络", async () => {

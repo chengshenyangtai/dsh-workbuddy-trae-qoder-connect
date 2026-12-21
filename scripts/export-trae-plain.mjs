@@ -349,7 +349,8 @@ async function browserLogin(app) {
       log(authUrl);
       log('');
       if (!args.includes('--no-open')) {
-        const opener = process.platform === 'darwin' ? ['open', [authUrl]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', authUrl]] : ['xdg-open', [authUrl]];
+        // Windows 不能走 `cmd /c start`：URL 里的 `&` 会被 cmd 当成命令分隔符截断。
+        const opener = process.platform === 'darwin' ? ['open', [authUrl]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', authUrl]] : ['xdg-open', [authUrl]];
         spawnSync(opener[0], opener[1], { stdio: 'ignore' });
       }
     });
@@ -796,7 +797,7 @@ const outDir = outIdx !== -1 && args[outIdx + 1] ? path.resolve(args[outIdx + 1]
 
 log('Trae 凭据快照导出');
 log('  产品         :', `${target.id} —— ${target.label}`);
-log('  storage.json :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'storage.json'));
+log('  凭据来源     :', loginMode ? '浏览器网页登录（--login）' : path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'storage.json'));
 log('  state.vscdb  :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'state.vscdb'));
 log('  输出目录     :', outDir);
 log('');
