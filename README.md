@@ -56,6 +56,7 @@
 
 ```bash
 node scripts/export-trae-plain.mjs --app cn     # Trae CN IDE（默认，也是唯一在用的）
+node scripts/export-trae-plain.mjs --login      # 不装 Trae App：浏览器网页登录（--no-open 只打印链接）
 node scripts/export-trae-plain.mjs --list       # 看本机数据目录的登录态
 ```
 
