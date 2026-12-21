@@ -2,6 +2,7 @@
 
 ## 2026-12-21 (ftkey)
 
+- **WorkBuddy 下模型写出不存在的路径 `/Applications/the coding assistant.app/...`（ERR_MODULE_NOT_FOUND，0.3.7）**：指纹兜底正则把系统提示/工具说明里的安装路径 `/Applications/DeepSeek Harness.app/...` 也改写了，模型照抄改写后的路径去 import（如 `dsh-cua/lib/bridge.js`）。兜底正则改为跳过路径段（前面是 `/` `\`，或后面是 `/` `\` `.app`）；整句身份说明照改，单独的 vendor 二元组本就不触发 11128。探针新增一项并反向验证；`DSH_SCHEMASTERY` 环境变量可指定 schemastery 位置（DSH 0.3 不再把它装进 profile）。
 - **DSH 0.3 带图请求失败 `Image request maxImageBytes must be a positive integer.`（INVALID_ATTACHMENT_REF，0.3.6）**：三家 provider 给 `PiAiAdapter` 的是手工拼的已解析 profile，绕过了宿主 `resolveProfiles()` 的默认值。0.3 的图片预算改读 `requestImageBudgetCount` 与内部字段 `maxImageBytes`，缺失时算出 NaN，一直传到 `dsh-attachment-local` 才被拒。`REQUEST_IMAGE_BUDGETS` 补齐 `maxImageBytes` / `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum`（取宿主默认值，0.2 会忽略这些字段）。用真实 0.3.0-rc.4 `PiAiAdapter.imageRequestTarget` 验证：修复前 `maxImageBytes: NaN`，修复后 `786432`。新增 `probes/verify-image-budget-dsh03.mjs`。
 - **DSH 0.3.0-rc.4 拒绝安装（0.3.5）**：宿主 peer 范围止于 `^0.2.0-rc.2`，DSH 0.3 判定不兼容。7 个 `@deepseek-ai/dsh-*` peer 追加 `^0.3.0-alpha.1`，`@earendil-works/pi-ai` 追加 `^1.9.0`（DSH 0.3 自带 1.9）。插件用到的 `resolveDshHome` / `withFileLock` / `writeFileAtomic` / `PiAiAdapter` / `resolveRetryPolicy` / `createProvider` / `api/openai-completions.lazy` 在 0.3 中均为向后兼容的增量变更；实测用 0.3.0-rc.4 宿主包 + pi-ai 1.9.0 加载全部入口模块无错误。
 

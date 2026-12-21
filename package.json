@@ -2,7 +2,7 @@
   "name": "dsh-workbuddy-trae-qoder-connect",
   "displayName": "WorkBuddy + Trae + Qoder Connect",
   "description": "一个插件接入全部渠道模型：WorkBuddy（含企业版，多账号注册表）/ Trae / Qoder CN。支持渠道添加、改名、删除、凭据管理、统一状态面板与一键签到。",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "author": {
     "name": "ftkey",
     "url": "https://github.com/ftkey"
