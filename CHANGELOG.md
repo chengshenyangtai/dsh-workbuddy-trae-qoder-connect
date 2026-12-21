@@ -1,5 +1,9 @@
 # 修复记录
 
+## 2026-12-21 (ftkey)
+
+- **DSH 0.3.0-rc.4 拒绝安装（0.3.5）**：宿主 peer 范围止于 `^0.2.0-rc.2`，DSH 0.3 判定不兼容。7 个 `@deepseek-ai/dsh-*` peer 追加 `^0.3.0-alpha.1`，`@earendil-works/pi-ai` 追加 `^1.9.0`（DSH 0.3 自带 1.9）。插件用到的 `resolveDshHome` / `withFileLock` / `writeFileAtomic` / `PiAiAdapter` / `resolveRetryPolicy` / `createProvider` / `api/openai-completions.lazy` 在 0.3 中均为向后兼容的增量变更；实测用 0.3.0-rc.4 宿主包 + pi-ai 1.9.0 加载全部入口模块无错误。
+
 ## 2026-11-20 (ftkey)
 
 - **WorkBuddy 国区 PTC 模式 11128**：指纹清洗在抹掉 `DeepSeek Harness` 之后仍被拦。二分定位到 PTC 系统提示里的 `workspace root` 短语（前缀 `workspace roo` 可通过，补 `t` 即 11128）。`stripHarnessFingerprint` 改为先把 `workspace root` → `project directory`；并深拷贝清洗 messages/tools、加固 `developer`→`system`，国区 `chatStream` 也走 `prepareInternationalChatBody`（不再原样透传）。
