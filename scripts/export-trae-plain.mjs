@@ -32,6 +32,7 @@
  *   node scripts/export-trae-plain.mjs                  # 自动挑（有 Trae CN IDE 就用它）
  *   node scripts/export-trae-plain.mjs --app cn         # 指定导 Trae CN IDE（推荐）
  *   node scripts/export-trae-plain.mjs --app solo       # 只在旧 SOLO 客户端还在时有用
+ *   node scripts/export-trae-plain.mjs --login          # 不需要 Trae App：浏览器网页登录（--no-open 只打印链接）
  *   node scripts/export-trae-plain.mjs --list           # 只列各产品的登录态，不写文件
  *   node scripts/export-trae-plain.mjs --check          # 体检当前要导的那份，不写文件
  *   node scripts/export-trae-plain.mjs --out DIR        # 自定义输出目录（此时不再镜像到 connect-auth）
@@ -288,6 +289,101 @@ function readCredential(app) {
   if (typeof session.token !== 'string' || session.token.length === 0) throw new Error('解密结果里没有 token');
   session.deviceId = readDeviceId(vault);
   return session;
+}
+
+/**
+ * `--login`：浏览器网页登录，不需要 Trae App。
+ *
+ * `www.trae.cn/authorization` 在回调 `auth_callback_url` 上**直接下发凭据**（不是授权码）：
+ * `userJwt` = URL 编码 JSON `{Token, RefreshToken, TokenExpireAt, RefreshExpireAt}`，
+ * 另有 `refreshToken` / `host`。参数一个都不能少，回调参数名必须是 `auth_callback_url`。
+ * `client_id` 用 Trae IDE stable 的 `ono9krqynydwx5` —— 插件续期也用它，两边必须一致。
+ * 账号名不取回调里的 `userInfo`（中文昵称会被双重编码成乱码），改用 GetUserInfo 现查。
+ *
+ * @returns 与 {@link readCredential} 同形的 session。
+ */
+async function browserLogin(app) {
+  const { createServer } = await import('node:http');
+  const { randomBytes } = await import('node:crypto');
+  const previous = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), '.dsh', 'connect-auth', 'trae.json'), 'utf8')); } catch { return {}; }
+  })();
+  // ponytail: 新机器的 deviceId 是随机生成的 16 位数字（与 App 的 icube-dc 键同形），签到接口是否认它未实测。
+  const deviceId = typeof previous.deviceId === 'string' && previous.deviceId ? previous.deviceId
+    : String(1e15 + Number(randomBytes(6).readUIntBE(0, 6) % 9e15));
+  const machineId = randomBytes(16).toString('hex');
+  const traceId = (machineId + deviceId).slice(-16);
+  const parseJson = (raw) => {
+    for (const s of [raw, (() => { try { return decodeURIComponent(raw ?? ''); } catch { return undefined; } })()]) {
+      try { const v = JSON.parse(s); if (v && typeof v === 'object') return v; } catch { /* 下一个 */ }
+    }
+    return {};
+  };
+
+  const callback = await new Promise((resolve, reject) => {
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname !== '/authorize') { res.writeHead(404).end(); return; }
+      const jwt = parseJson(url.searchParams.get('userJwt'));
+      const token = typeof jwt.Token === 'string' ? jwt.Token : '';
+      const refreshToken = url.searchParams.get('refreshToken') || (typeof jwt.RefreshToken === 'string' ? jwt.RefreshToken : '');
+      const ok = token.length > 0 || refreshToken.length > 0;
+      res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' })
+        .end(ok ? '<h2>Trae 登录成功，可以关闭此页面。</h2>' : '<h2>回调里没有凭据，请回终端查看。</h2>');
+      server.close();
+      clearTimeout(timer);
+      if (!ok) { reject(new Error(`回调未携带 userJwt.Token / refreshToken（参数：${[...url.searchParams.keys()].join(',')}）`)); return; }
+      resolve({ token, refreshToken, jwt, host: url.searchParams.get('host') || '' });
+    });
+    const timer = setTimeout(() => { server.close(); reject(new Error('等待登录超时（10 分钟）')); }, 600000);
+    server.listen(0, '127.0.0.1', () => {
+      const params = new URLSearchParams({
+        login_version: '1', auth_from: 'trae', login_channel: 'native_ide', plugin_version: app.appVersion,
+        auth_type: 'local', client_id: 'ono9krqynydwx5', redirect: '0', login_trace_id: traceId,
+        auth_callback_url: `http://127.0.0.1:${server.address().port}/authorize`,
+        machine_id: machineId, device_id: deviceId, x_device_id: deviceId, x_machine_id: machineId,
+        x_device_brand: 'PC', x_device_type: 'PC', x_os_version: '1.0', x_app_version: app.appVersion, x_app_type: 'stable',
+      });
+      const authUrl = `https://www.trae.cn/authorization?${params}`;
+      log('在浏览器打开下面的链接登录 Trae（扫码或手机号均可，最长等 10 分钟）：');
+      log(authUrl);
+      log('');
+      if (!args.includes('--no-open')) {
+        // Windows 不能走 `cmd /c start`：URL 里的 `&` 会被 cmd 当成命令分隔符截断。
+        const opener = process.platform === 'darwin' ? ['open', [authUrl]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', authUrl]] : ['xdg-open', [authUrl]];
+        spawnSync(opener[0], opener[1], { stdio: 'ignore' });
+      }
+    });
+  });
+
+  const host = /^https:\/\/[a-z0-9.-]+$/i.test(callback.host) ? callback.host : app.accountBase ?? 'https://api.trae.cn';
+  const iso = (ms) => (Number(ms) > 0 ? new Date(Number(ms) > 1e12 ? Number(ms) : Number(ms) * 1000).toISOString() : undefined);
+  let { token, refreshToken } = callback;
+  let expiredAt = iso(callback.jwt.TokenExpireAt);
+  let refreshExpiredAt = iso(callback.jwt.RefreshExpireAt);
+  if (token.length === 0) {
+    const r = await fetch(`${host}/cloudide/api/v3/trae/oauth/ExchangeToken`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ClientID: 'ono9krqynydwx5', RefreshToken: refreshToken, ClientSecret: '-', UserID: '' }),
+    });
+    const result = (await r.json().catch(() => ({})))?.Result ?? {};
+    if (!result.Token) throw new Error(`用 refreshToken 换 token 失败：HTTP ${r.status}`);
+    ({ Token: token } = result);
+    refreshToken = result.RefreshToken || refreshToken;
+    expiredAt = iso(result.TokenExpireAt) ?? expiredAt;
+    refreshExpiredAt = iso(result.RefreshExpireAt) ?? refreshExpiredAt;
+  }
+  const info = await fetch(`${host}/cloudide/api/v3/trae/GetUserInfo`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cloudide-token': token },
+    body: JSON.stringify({ ReqSource: 'IDE' }),
+  }).then((r) => r.json()).catch(() => ({}));
+  const user = info?.Result ?? info?.Data ?? {};
+  if (!user.UserID) throw new Error('登录拿到了 token，但 GetUserInfo 没返回 UserID —— token 可能不被接受');
+  return {
+    token, refreshToken, expiredAt, refreshExpiredAt, host, deviceId,
+    userId: String(user.UserID),
+    account: { username: user.ScreenName ?? user.Username ?? '' },
+  };
 }
 
 /** 解析 JWT 的 payload（不验签，只读 exp）。 */
@@ -633,6 +729,7 @@ if (appKeyRaw !== '' && appKeyRaw !== 'cn' && appKeyRaw !== 'solo') {
 const outIdx = args.indexOf('--out');
 const checkOnly = args.includes('--check');
 const listOnly = args.includes('--list');
+const loginMode = args.includes('--login');
 
 /**
  * 选产品：显式 `--app` > 自动（装了 Trae CN IDE 就用它，否则退回历史 SOLO 目录）。
@@ -643,7 +740,7 @@ const listOnly = args.includes('--list');
  */
 function pickApp() {
   if (appKeyRaw === 'cn' || appKeyRaw === 'solo') return APPS[appKeyRaw];
-  if (installed(APPS.cn)) return APPS.cn;
+  if (loginMode || installed(APPS.cn)) return APPS.cn;
   if (installed(APPS.solo)) return APPS.solo;
   return undefined;
 }
@@ -700,12 +797,12 @@ const outDir = outIdx !== -1 && args[outIdx + 1] ? path.resolve(args[outIdx + 1]
 
 log('Trae 凭据快照导出');
 log('  产品         :', `${target.id} —— ${target.label}`);
-log('  storage.json :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'storage.json'));
+log('  凭据来源     :', loginMode ? '浏览器网页登录（--login）' : path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'storage.json'));
 log('  state.vscdb  :', path.join(appSupportDir(target.dir), 'User', 'globalStorage', 'state.vscdb'));
 log('  输出目录     :', outDir);
 log('');
 
-const session = readCredential(target);
+const session = loginMode ? await browserLogin(target) : readCredential(target);
 const payload = jwtPayload(session.token);
 const nowSec = Math.floor(Date.now() / 1000);
 
@@ -768,15 +865,19 @@ fs.writeFileSync(credPath, JSON.stringify(credential, null, 1), { mode: 0o600 })
 log('\n已写入 (0600):', credPath);
 
 const modelsPath = path.join(outDir, 'models.json');
-fs.writeFileSync(modelsPath, JSON.stringify({
-  formatVersion: 2,
-  product: target.id,
-  exportedAt: new Date().toISOString(),
-  functions: FUNCTIONS_BY_APP[target.id] ?? FUNCTIONS_BY_APP.solo,
-  defaultFunction: target.defaultFunction,
-  models: modelsWithRates ?? [],
-}, null, 1), { mode: 0o600 });
-log('已写入 (0600):', modelsPath);
+if (loginMode && models === undefined && fs.existsSync(modelsPath)) {
+  log('保留已有模型目录（网页登录读不到 App 的 state.vscdb）:', modelsPath);
+} else {
+  fs.writeFileSync(modelsPath, JSON.stringify({
+    formatVersion: 2,
+    product: target.id,
+    exportedAt: new Date().toISOString(),
+    functions: FUNCTIONS_BY_APP[target.id] ?? FUNCTIONS_BY_APP.solo,
+    defaultFunction: target.defaultFunction,
+    models: modelsWithRates ?? [],
+  }, null, 1), { mode: 0o600 });
+  log('已写入 (0600):', modelsPath);
+}
 
 /**
  * 双写插件真正读取的默认凭据路径 —— 修 2026-10-07 那次「Trae 渠道显示未登录」的根因。

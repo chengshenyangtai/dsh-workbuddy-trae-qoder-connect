@@ -1,5 +1,22 @@
 # 修复记录
 
+## 2026-12-21 (ftkey)
+
+- **自查修正（0.3.10）**：① Trae 续期改为持跨进程锁（`dsh-atomic-write` 的 `withFileLock`）+ 锁内重读、`writeFileAtomic` 写回 —— desktop 与 acp profile 可同时运行、共用一份 `trae.json`，0.3.8 的进程内去重挡不住两个进程拿同一个 refreshToken 各刷一次（轮换后第二次是复用作废令牌，上游若做复用检测会吊销整个令牌族）；探针新增【5】并反向验证。② `--login` 在 Windows 用 `rundll32 url.dll,FileProtocolHandler` 打开浏览器：`cmd /c start` 会把 URL 里的 `&` 当命令分隔符截断。
+- **Trae 首次登录不再需要 Trae App（0.3.9）**：`export-trae-plain.mjs --login` 起本地回调，打开 `www.trae.cn/authorization`（`client_id=ono9krqynydwx5`，与插件续期同一个），回调里的 `userJwt` 直接给出 Token/RefreshToken；账号名用 GetUserInfo 现查（回调 userInfo 的中文昵称是双重编码的乱码）。产出与导出同格式的 `connect-auth/trae.json`，之后由 0.3.8 的自动续期维持。读不到 App 的 state.vscdb 时不覆盖已有 models.json。真实账号实测：登录 14 秒完成，新 token 调 GetUserInfo 200，用同一 ClientID 续期成功。新机器上的 deviceId 为随机生成，签到是否认它未实测。
+- **Trae token 过期后只能装回 Trae App 重新导出（0.3.8）**：快照里一直带着 refreshToken（有效期约半年），插件却从不用它，14 天一到就显示「未登录」。`createCredentialStore().resolve()` 在 token 过期前 10 分钟内调用 `POST <host>/cloudide/api/v3/trae/oauth/ExchangeToken`（`ClientID=ono9krqynydwx5`、`ClientSecret="-"`、`UserID` 字符串）续期，拿到新 Token 后 tmp+rename 原子写回（上游轮换 refreshToken、旧值即刻作废）；并发调用共用一次刷新；失败不动文件、照旧报过期。本机真实账号实测续期成功、新 token 调 `GetUserInfo` 200。新增 `probes/verify-trae-token-refresh.mjs`（4 项，反向验证去重）。
+- **WorkBuddy 下模型写出不存在的路径 `/Applications/the coding assistant.app/...`（ERR_MODULE_NOT_FOUND，0.3.7）**：指纹兜底正则把系统提示/工具说明里的安装路径 `/Applications/DeepSeek Harness.app/...` 也改写了，模型照抄改写后的路径去 import（如 `dsh-cua/lib/bridge.js`）。兜底正则改为跳过路径段（前面是 `/` `\`，或后面是 `/` `\` `.app`）；整句身份说明照改，单独的 vendor 二元组本就不触发 11128。探针新增一项并反向验证；`DSH_SCHEMASTERY` 环境变量可指定 schemastery 位置（DSH 0.3 不再把它装进 profile）。
+- **DSH 0.3 带图请求失败 `Image request maxImageBytes must be a positive integer.`（INVALID_ATTACHMENT_REF，0.3.6）**：三家 provider 给 `PiAiAdapter` 的是手工拼的已解析 profile，绕过了宿主 `resolveProfiles()` 的默认值。0.3 的图片预算改读 `requestImageBudgetCount` 与内部字段 `maxImageBytes`，缺失时算出 NaN，一直传到 `dsh-attachment-local` 才被拒。`REQUEST_IMAGE_BUDGETS` 补齐 `maxImageBytes` / `requestImageBudgetCount` / `maxRequestImages` / `imageOffloadCountQuantum`（取宿主默认值，0.2 会忽略这些字段）。用真实 0.3.0-rc.4 `PiAiAdapter.imageRequestTarget` 验证：修复前 `maxImageBytes: NaN`，修复后 `786432`。新增 `probes/verify-image-budget-dsh03.mjs`。
+- **DSH 0.3.0-rc.4 拒绝安装（0.3.5）**：宿主 peer 范围止于 `^0.2.0-rc.2`，DSH 0.3 判定不兼容。7 个 `@deepseek-ai/dsh-*` peer 追加 `^0.3.0-alpha.1`，`@earendil-works/pi-ai` 追加 `^1.9.0`（DSH 0.3 自带 1.9）。插件用到的 `resolveDshHome` / `withFileLock` / `writeFileAtomic` / `PiAiAdapter` / `resolveRetryPolicy` / `createProvider` / `api/openai-completions.lazy` 在 0.3 中均为向后兼容的增量变更；实测用 0.3.0-rc.4 宿主包 + pi-ai 1.9.0 加载全部入口模块无错误。
+
+## 2026-11-20 (ftkey)
+
+- **WorkBuddy 国区 PTC 模式 11128**：指纹清洗在抹掉 `DeepSeek Harness` 之后仍被拦。二分定位到 PTC 系统提示里的 `workspace root` 短语（前缀 `workspace roo` 可通过，补 `t` 即 11128）。`stripHarnessFingerprint` 改为先把 `workspace root` → `project directory`；并深拷贝清洗 messages/tools、加固 `developer`→`system`，国区 `chatStream` 也走 `prepareInternationalChatBody`（不再原样透传）。
+- **Qoder PAT 首次 userinfo「没有返回用户 id」**：bootstrap 时尚无 uid，不能签 COSY；`fetchUserInfo` 在 uid 为空时改用裸 Bearer jobToken。
+- **Qoder 403 code 112 + pricingUrl**：识别为订阅/额度门禁（不是密钥失效），`describeUpstreamFailure` 直接提示开通 https://qoder.com.cn/pricing，避免无意义重试成「API 密钥无效」。
+- **Qoder 额度显示「不限量」实为无额度**：未订阅账号 `/sash/api/v2/me/usage` 返回 `userQuota:{total:0,remaining:0}` + `isQuotaExceeded:true`；旧逻辑把 `total===0` 当成 unlimited。改为永不从 0 推断不限量，透传 `isQuotaExceeded`，面板/渠道行显示「无额度」。
+
+
 修 bug 是欠账还清，不算卖点，所以单独记在这里。每条都能在 git log 里对上。
 
 ## 2026-10

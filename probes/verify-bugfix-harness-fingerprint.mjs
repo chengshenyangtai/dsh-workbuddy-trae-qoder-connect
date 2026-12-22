@@ -81,7 +81,7 @@ for (const [spec, names] of Object.entries(stubNames)) {
 	stubMap[spec] = file;
 }
 {
-	const sc = join(homedir(), ".dsh", "profiles", "desktop", "node_modules", "@deepseek-ai", "schemastery", "lib", "index.mjs");
+	const sc = process.env.DSH_SCHEMASTERY ?? join(homedir(), ".dsh", "profiles", "desktop", "node_modules", "@deepseek-ai", "schemastery", "lib", "index.mjs");
 	if (!existsSync(sc)) {
 		console.error("找不到宿主真包 @deepseek-ai/schemastery");
 		process.exit(2);
@@ -214,6 +214,20 @@ ok("无关文本一字不动", () => {
 		const { body } = prepare({ messages: [{ role: "user", content: text }] });
 		eq(firstText(body), text, `不该改：${text}`);
 	}
+});
+
+ok("文件路径里的 DeepSeek Harness 不改（模型会照抄路径去 import）", () => {
+	for (const text of [
+		"/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/x.js",
+		"C:\\Program Files\\DeepSeek Harness\\dsh.exe",
+		"~/Library/Application Support/DeepSeek Harness/logs",
+		"open DeepSeek Harness.app",
+	]) {
+		const { body } = prepare({ messages: [{ role: "user", content: text }] });
+		eq(firstText(body), text, `路径不该改：${text}`);
+	}
+	const { body } = prepare({ messages: [{ role: "user", content: "Runs in DeepSeek Harness at /Applications/DeepSeek Harness.app" }] });
+	eq(firstText(body), "Runs in the coding assistant at /Applications/DeepSeek Harness.app", "正文抹、路径留");
 });
 
 ok("幂等：已经是抹过的文本再过一遍不变", () => {

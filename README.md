@@ -56,6 +56,7 @@
 
 ```bash
 node scripts/export-trae-plain.mjs --app cn     # Trae CN IDE（默认，也是唯一在用的）
+node scripts/export-trae-plain.mjs --login      # 不装 Trae App：浏览器网页登录（--no-open 只打印链接）
 node scripts/export-trae-plain.mjs --list       # 看本机数据目录的登录态
 ```
 
@@ -66,7 +67,7 @@ node scripts/export-trae-plain.mjs --list       # 看本机数据目录的登录
 前置：DSH 桌面版、Node ^22.19 或 ≥24。在 DSH 插件页粘贴仓库地址，重启一次 DSH，再配凭据：
 
 ```
-https://github.com/chengshenyangtai/dsh-workbuddy-trae-qoder-connect
+https://github.com/ftkey/dsh-workbuddy-trae-qoder-connect
 ```
 
 ## 配凭据：把一句话发给 AI
@@ -92,7 +93,7 @@ WorkBuddy 登录要轮询到成功为止。完成后汇报各渠道状态与模�
 
 **档位的真值来源。** 上游声明 ∪ 实测。实测用哨兵拒绝法：先证明请求本身能通，再拿一个随机值探"上游到底校不校验这个字段"，确证它会拒绝才逐档扫描——所以不会把"传什么都收"误判成"所有档位都支持"。一个值得知道的坑：Qoder 的 `dfmodel` 标着"非专用思考模型"，却声明了 3 个档位。**能不能调档看 `thinking_config` 的声明，别看那个布尔。**
 
-**Trae 走本地快照。** Trae 的凭据在客户端加密存储里，目录接口又挑请求头（少给一个就静默返回空壳），所以导出一次、本地读，重跑脚本即刷新。
+**Trae 走本地快照。** Trae 的凭据在客户端加密存储里，目录接口又挑请求头（少给一个就静默返回空壳），所以导出一次、本地读，重跑脚本即刷新。token 过期时插件用快照里的 refreshToken 自动续期并写回，导出之后即可卸载 Trae App（refreshToken 每次续期都会顺延）。
 
 ## 暂不支持
 
@@ -111,4 +112,4 @@ WorkBuddy 登录要轮询到成功为止。完成后汇报各渠道状态与模�
 
 ## 来源与许可
 
-基于 [yembors64632/dsh-connect](https://github.com/yembors64632/dsh-connect)（MIT），致谢见 [NOTICE](NOTICE)。本插件 MIT 许可。
+本仓库：[ftkey/dsh-workbuddy-trae-qoder-connect](https://github.com/ftkey/dsh-workbuddy-trae-qoder-connect)。基于 [yembors64632/dsh-connect](https://github.com/yembors64632/dsh-connect)（MIT），致谢见 [NOTICE](NOTICE)。本插件 MIT 许可。
