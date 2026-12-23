@@ -196,6 +196,7 @@ ok("createDoubaoAdapter：构建模型列表，名字带倍率、thinkingLevelMa
   // 通过 adapter 的 profiles 接口拿 piProvider 再取模型（stub PiAiAdapter 保存了 options）
   // 先用一份带倍率的 brief_list 刷目录，再构建 adapter
   catalog.applyBrief({ data: { model_list: { item_list: [
+    { item_id: "seed-lite-7b", model_item_key: "seed-lite-7b", name: "豆包 2.1 Lite", default_mode: "3", model_extra_params: { total_window_size: "256000" }, reasoning_effort_config: { default_level: 5, option_list: [{ level: 3 }, { level: 4 }, { level: 5 }] }, tag_list: [{ text: "0.65x" }] },
     { item_id: "5", model_item_key: "5", name: "豆包 2.1 Pro", default_mode: "3", model_extra_params: { total_window_size: "256000" }, reasoning_effort_config: { default_level: 5, option_list: [{ level: 3 }, { level: 4 }, { level: 5 }] }, tag_list: [{ text: "0.65x" }] },
     { item_id: "0", model_item_key: "0", name: "快速", default_mode: "1", reasoning_effort_config: { default_level: 3, option_list: [{ level: 3 }, { level: 4 }, { level: 5 }] } },
   ] }, menu_conf: { item_list: [{ item_id: "0", agent_mode: 2 }, { item_id: "5", agent_mode: 1 }] } } });
@@ -204,10 +205,11 @@ ok("createDoubaoAdapter：构建模型列表，名字带倍率、thinkingLevelMa
   const models = profile.piProvider.getModels();
   assert(models.length >= 2, "目录有模型");
   assert(models.some((m) => m.name.includes("·")), "模型名带倍率");
-  const pro = models.find((m) => m.id === "doubao-2.1-pro");
-  assert(pro !== undefined, "有豆包 2.1 Pro");
-  assert(pro.name.startsWith("Doubao CN 2.1 Pro"), "动态目录英文名");
-  eq(pro.thinkingLevelMap.medium, "medium", "Pro 支持中档");
+  assert(!models.some(m => m.id === "doubao-2.1-pro"), "订阅模型不显示");
+  const pro = models.find((m) => m.id === "doubao-2.1-lite");
+  assert(pro !== undefined, "有 Doubao CN 2.1 Lite");
+  assert(pro.name.startsWith("Doubao CN 2.1 Lite"), "动态目录英文名");
+  eq(pro.thinkingLevelMap.medium, "medium", "Lite 支持中档");
   eq(pro.input, ["text"], "只发文本");
 });
 

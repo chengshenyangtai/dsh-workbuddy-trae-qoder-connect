@@ -184,6 +184,7 @@ ok("接口已返回模型时不加载网页，失败时保留已有目录", asyn
   catalog.applyBrief(await client.fetchBrief(credential));
   eq(calls, 1, "直接命中");
   const prior = catalog.current();
+  eq(prior.map(m => m.id), ["doubao"], "隐藏订阅专属 Pro");
   const broken = mod.createDoubaoClient({ fetch: async () => Response.json({ code: 0, data: {} }) });
   try { catalog.applyBrief(await broken.fetchBrief(credential)); }
   catch (error) { catalog.markFailed(error); }
