@@ -1,5 +1,9 @@
 # 修复记录
 
+## 2026-12-23 (ftkey)
+
+- **Trae 限流被报成 502「上游错误」，并被重试 6 次（0.3.11）**：上游把限流放在 HTTP 200 的 `event:error` 帧里（`{"code":4011,"message":"We're sorry, your requests have exceeded the rate limit..."}`），插件当成普通 `upstream` → shim 回 502，宿主按「上游故障」处理而 `SERVER` 可重试，于是一个明确说「别再发了」的限流被连打 6 次（1 次 + 5 次重试），反而加重风控；用户看到的文案也分不清是额度用完、登录失效还是限流。实测确认这是**账号级**限流：换模型 / function / 请求体都回 4011，同账号的倍率接口与额度接口正常（余额 1198.51 / 1200），假 token 先被 401 拦住（不是 IP 级）。修复三处：① 新增 `isTraeRateLimitError`（业务码 4011 或文案）→ `kind: rate_limited` → shim 回 **429**（宿主据此归 `RATE_LIMIT`）；② 错误文案说人话（是限流、不是额度用完、不是登录失效、不要重试）；③ Trae profile 的 `retryPolicy` 去掉 `RATE_LIMIT`，其余码字与 `maxRetries`/退避**逐字保持宿主默认**（只改限流这一处）。其它上游错误（2001 / 4001）行为不变，仍是 502。新增 `probes/verify-trae-rate-limit.mjs`（24 项，5 处撤回逐一变红；用真实 0.3.0-rc.4 `dsh-llm` 校验码字合法）。
+
 ## 2026-12-21 (ftkey)
 
 - **自查修正（0.3.10）**：① Trae 续期改为持跨进程锁（`dsh-atomic-write` 的 `withFileLock`）+ 锁内重读、`writeFileAtomic` 写回 —— desktop 与 acp profile 可同时运行、共用一份 `trae.json`，0.3.8 的进程内去重挡不住两个进程拿同一个 refreshToken 各刷一次（轮换后第二次是复用作废令牌，上游若做复用检测会吊销整个令牌族）；探针新增【5】并反向验证。② `--login` 在 Windows 用 `rundll32 url.dll,FileProtocolHandler` 打开浏览器：`cmd /c start` 会把 URL 里的 `&` 当命令分隔符截断。

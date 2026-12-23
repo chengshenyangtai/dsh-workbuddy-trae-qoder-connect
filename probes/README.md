@@ -1,11 +1,12 @@
 # probes/ 验证脚本
 
-## 确定性脚本（27 个）
+## 确定性脚本（28 个）
 
 不依赖网络、不需要重启 DSH，任何机器 `node probes/verify-xxx.mjs` 就能跑；断言对象是**装着的那份插件**（`_installed.mjs` 按 profile 依赖键定位，包改名不会让整批探针变红）。输出统一是 `N 通过 / M 失败`，退出码即结果。加 `--installed` 则改测 profile 里跑着的那份。
 
 ```bash
 node probes/verify-trae-products.mjs                 # Trae 产品变体（56）
+node probes/verify-trae-rate-limit.mjs              # Trae 限流 4011 归类 + 不重试（24）
 node probes/verify-bugfix-conversation-headers.mjs     # 国际版会话头族：上游 11128 渠道校验（8）
 node probes/verify-bugfix-harness-fingerprint.mjs      # DSH 系统提示指纹：抹掉 DeepSeek Harness（18）
 node probes/verify-bugfix-intl-window-and-empty-slot.mjs  # 国际版最大窗口（含面板开关）+ 空槽位不显示模型（40）
