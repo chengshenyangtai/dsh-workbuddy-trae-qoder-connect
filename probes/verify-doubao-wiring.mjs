@@ -142,6 +142,28 @@ ok("面板：豆包未登录（signed-out）归一化", () => {
   eq(row.state, "signed-out", "状态");
 });
 
+ok("打开面板只查询 Doubao CN 状态，手动签到仍可发起领取", async () => {
+  const fetchBefore = globalThis.fetch;
+  const requests = [];
+  const routes = { ...channel, statusPath: "/status", checkinPath: "/checkin" };
+  globalThis.fetch = async (url, options) => {
+    requests.push([new URL(url).pathname, options?.method ?? "GET"]);
+    return Response.json(new URL(url).pathname === "/status"
+      ? { status: "signed-in", checkin: { state: "claimable", reward: 200 } }
+      : { state: "claimed" });
+  };
+  try {
+    const options = { base: "http://127.0.0.1:3079", autoCheckin: true };
+    const row = await panel.probeChannel(routes, options);
+    eq(row.checkin.state, "claimable", "保留可领取状态");
+    eq(requests, [["/status", "GET"]], "打开面板不触发领取");
+    eq((await panel.claimOne(routes, options)).state, "claimed", "手动领取");
+    eq(requests[1], ["/checkin", "POST"], "手动点击才请求领取");
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+});
+
 const daily = (done, status = 1, mode = 2) => provider.dailyStatus({ data: { tasks: [{
   campaign_code: "daily_signin", task_status: status, reward_mode: mode,
   daily_checkin: { checked_in_today: done, reward: { reward_amount: "200" } },

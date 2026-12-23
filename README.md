@@ -10,7 +10,7 @@
 
 已有自定义渠道列表时，在面板添加「Doubao CN」并重启 DSH。在插件目录执行 `node scripts/doubao-login.mjs`，在独立浏览器窗口完成登录。脚本将会话保存在 `~/.dsh/connect-auth/doubao.json`，请勿分享或提交。运行 `node scripts/doubao-login.mjs --check` 只检查本地文件。
 
-**每日签到**沿用统一面板的「签到」、一键签到和自动签到开关。网页登录即可查询今日状态与奖励。未连接电脑版时，插件会用扫码登录的独立浏览器配置在后台打开活动页，仅在页面提供签到按钮时点击。若活动限定电脑版，后台浏览器暂停尝试一小时。此时需在同一账号的官方电脑版打开[活动页](https://www.doubao.com/pc/agent-explore?enter_method=fixed_entry)，并让客户端提供仅限本机的调试端口（默认 9222，可用 `DSH_DOUBAO_CDP_PORT` 指定）。仅连接可信的本机客户端，请勿向网络开放调试端口。插件只点击每日签到按钮，复查已签后才显示成功。未连接时显示「去 App 领取」。活动字段参考 [dsh-doubao-signin](https://github.com/shuanglongdujian/dsh-doubao-signin)。
+**每日签到**沿用统一面板的「签到」和「一键签到」。Doubao CN 只在点击签到后尝试领取，打开面板时仅查询状态。网页登录即可查询今日状态与奖励。未连接电脑版时，插件会用扫码登录的独立浏览器配置在后台打开活动页，仅在页面提供签到按钮时点击。若活动限定电脑版，后台浏览器暂停尝试一小时。此时需在同一账号的官方电脑版打开[活动页](https://www.doubao.com/pc/agent-explore?enter_method=fixed_entry)，并让客户端提供仅限本机的调试端口（默认 9222，可用 `DSH_DOUBAO_CDP_PORT` 指定）。仅连接可信的本机客户端，请勿向网络开放调试端口。插件只点击每日签到按钮，复查已签后才显示成功。未连接时显示「去 App 领取」。活动字段参考 [dsh-doubao-signin](https://github.com/shuanglongdujian/dsh-doubao-signin)。
 
 使用豆包网页账号的可用额度，不接火山方舟。上游决定实际扣减，插件无法保证只扣免费额度。支持文本流、模型目录、思考档位和额度查询。工具调用依赖模型按提示输出，由 DSH 执行。暂不支持图片。网页接口可能变动，遇到验证请在官网处理。
 
