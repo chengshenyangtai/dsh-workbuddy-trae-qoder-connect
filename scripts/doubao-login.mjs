@@ -10,7 +10,7 @@
  *      （User-Agent / Referer / sec-ch-ua / 完整 query 参数，里面含豆包为本次登录
  *      生成的 device_id / fp / web_id），保证之后插件发出的请求与浏览器身份一致；
  *   3. 写入 `$DSH_HOME/connect-auth/doubao.json`（0600）；
- *   4. 立刻用这份凭据请求一次 `brief_list` 校验会话，并把模型目录缓存下来。
+ *   4. 立刻用这份凭据请求一次 `brief_list` 校验会话，模型目录由插件刷新并缓存。
  *
  * 用法：
  *   node scripts/doubao-login.mjs               # 启动浏览器扫码登录
@@ -508,7 +508,7 @@ async function finishLogin(pairs, fingerprint) {
     if (response.ok && (code === 0 || Number.isNaN(code) || code === 10000) && hasRows) {
       log(`会话校验通过：brief_list 返回 ${json.data.model_list.item_list.length} 个模型。`);
     } else if (response.ok && (code === 0 || code === 10000) && Array.isArray(json?.data?.entry_list)) {
-      log("Doubao CN返回了功能菜单，未提供模型列表。插件会使用缓存或内置模型，登录状态以额度查询和对话为准。");
+      log("Doubao CN 返回了功能菜单，未提供模型列表。插件将从聊天页刷新模型目录，登录状态以额度查询和对话为准。");
     } else if (code === 710022004 || code === 710022002) {
       log(`⚠️ 会话校验被风控拦下（${code}）。凭据已保存，但大概率发不出请求；`);
       log("   请到 www.doubao.com 用这个账号正常对话一次（必要时过滑块），再重跑本脚本。");

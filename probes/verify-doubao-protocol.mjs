@@ -144,7 +144,7 @@ ok("brief_list → 模型条目：key/name/五元组/档位/倍率/窗口", () =
   const first = entries[0];
   eq(first.id, "doubao", "id");
   eq(first.key, "0", "model_item_key");
-  eq(first.name, "快速", "name");
+  eq(first.name, "Doubao CN Fast", "name");
   eq(first.modeId, "1", "modeId");
   eq(first.agentMode, 2, "agentMode");
   eq(first.convMode, 1, "convMode");
@@ -156,6 +156,40 @@ ok("brief_list → 模型条目：key/name/五元组/档位/倍率/窗口", () =
   eq(second.levels, [3, 4, 5, 6, 7], "任务模型档位");
   eq(second.rate, "x0.65 限时优惠", "带促销词的倍率");
   eq(second.extraParams.memory_profile, "256k", "model_extra_params 透传");
+});
+
+ok("功能菜单缺少模型时读取聊天页预加载目录，支持嵌套及转义", async () => {
+  const html = JSON.stringify({ actionBarBriefList: { request: { label: '}"{' }, rawResponse: BRIEF } });
+  const calls = [];
+  const client = mod.createDoubaoClient({ fetch: async (url, opts) => {
+    calls.push(url.split("?")[0]);
+    if (calls.length === 1) return Response.json({ code: 0, data: { entry_list: [] } });
+    eq(opts.redirect, "error", "禁止跨站跳转");
+    return new Response("<script>" + html + "</script>");
+  } });
+  const result = await client.fetchBrief({ identity: { query: { aid: "1" } }, cookies: "sessionid=test" });
+  eq(calls, [mod.BRIEF_ENDPOINT, "https://www.doubao.com/chat/"], "按顺序回退");
+  eq(catalogFromBrief(result).length, 2, "实时模型数");
+  eq(mod.briefFromChatPage(html.slice(0, -5)), undefined, "页面截断");
+});
+
+ok("接口已返回模型时不加载网页，失败时保留已有目录", async () => {
+  const credential = { identity: { query: { aid: "1" } }, cookies: "sessionid=test" };
+  let calls = 0;
+  const client = mod.createDoubaoClient({ fetch: async () => {
+    calls++;
+    return Response.json(BRIEF);
+  } });
+  const catalog = mod.createCatalog({ file: path.join(path.dirname(loaderFile), "catalog-test.json") });
+  catalog.applyBrief(await client.fetchBrief(credential));
+  eq(calls, 1, "直接命中");
+  const prior = catalog.current();
+  const broken = mod.createDoubaoClient({ fetch: async () => Response.json({ code: 0, data: {} }) });
+  try { catalog.applyBrief(await broken.fetchBrief(credential)); }
+  catch (error) { catalog.markFailed(error); }
+  assert(catalog.lastError(), "目录异常可见");
+  eq(catalog.current(), prior, "保留此前模型");
+  eq(catalog.isStale(), false, "失败后退避");
 });
 
 ok("空/残缺 brief_list → undefined（不覆盖现有目录）", () => {
