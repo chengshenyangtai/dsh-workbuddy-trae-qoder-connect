@@ -349,7 +349,7 @@ ok("shim 流中途 STREAM_ERROR → 200 流内可见错误 + finish_reason=error
     const chunks = parseOpenAiSse(await readAll(response)).filter((c) => typeof c === "object");
     const content = chunks.map((c) => c.choices?.[0]?.delta?.content ?? "").join("");
     assert(content.includes("说了一半"), "已说的内容保留");
-    assert(content.includes("豆包错误"), "错误可见");
+    assert(content.includes("Doubao CN错误"), "错误可见");
     eq(chunks[chunks.length - 1].choices?.[0]?.finish_reason, "error", "finish_reason=error");
   } finally {
     await cleanup(env, env.shim);

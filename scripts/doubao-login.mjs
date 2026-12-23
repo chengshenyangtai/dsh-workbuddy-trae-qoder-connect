@@ -351,7 +351,7 @@ async function runLogin() {
         { encoding: "utf8", timeout: 4000 });
       if (result.stdout?.trim() !== "true") log("未能确认窗口已置前，请在程序坞选择独立的 Chrome 窗口。");
     }
-    log("请在豆包页面点击「登录」，按页面提示完成登录。");
+    log("请在Doubao CN页面点击「登录」，按页面提示完成登录。");
     let lastNote = 0;
     while (Date.now() < deadline) {
       let cookies = [];
@@ -382,7 +382,7 @@ async function runLogin() {
           fingerprint = await captureFingerprint(port, 10000);
         } catch { /* ignore */ }
         if (fingerprint === undefined) {
-          log("提示：没抓到网页请求指纹（device_id/fp），将改用本机豆包客户端的设备号。");
+          log("提示：没抓到网页请求指纹（device_id/fp），将改用本机Doubao CN客户端的设备号。");
         } else {
           log("已记录网页请求指纹（UA / Referer / device_id）。");
         }
@@ -467,7 +467,7 @@ function readDesktopDeviceId() {
 async function finishLogin(pairs, fingerprint) {
   const identity = resolveDeviceIdentity(fingerprint);
   if (!identity) {
-    log("未获取到豆包设备信息，已保留原凭据。请重新登录并刷新豆包页面。");
+    log("未获取到Doubao CN设备信息，已保留原凭据。请重新登录并刷新Doubao CN页面。");
     process.exitCode = 1;
     return;
   }
@@ -480,7 +480,7 @@ async function finishLogin(pairs, fingerprint) {
     savedAt: new Date().toISOString(),
   };
   if (deviceSource === "desktop") {
-    log("设备号取自本机豆包桌面客户端（Local State）。");
+    log("设备号取自本机Doubao CN桌面客户端（Local State）。");
   } else {
     log("设备号取自登录浏览器页面自己的请求指纹（与 cookie 同源，最稳）。");
   }
@@ -508,7 +508,7 @@ async function finishLogin(pairs, fingerprint) {
     if (response.ok && (code === 0 || Number.isNaN(code) || code === 10000) && hasRows) {
       log(`会话校验通过：brief_list 返回 ${json.data.model_list.item_list.length} 个模型。`);
     } else if (response.ok && (code === 0 || code === 10000) && Array.isArray(json?.data?.entry_list)) {
-      log("豆包返回了功能菜单，未提供模型列表。插件会使用缓存或内置模型，登录状态以额度查询和对话为准。");
+      log("Doubao CN返回了功能菜单，未提供模型列表。插件会使用缓存或内置模型，登录状态以额度查询和对话为准。");
     } else if (code === 710022004 || code === 710022002) {
       log(`⚠️ 会话校验被风控拦下（${code}）。凭据已保存，但大概率发不出请求；`);
       log("   请到 www.doubao.com 用这个账号正常对话一次（必要时过滑块），再重跑本脚本。");

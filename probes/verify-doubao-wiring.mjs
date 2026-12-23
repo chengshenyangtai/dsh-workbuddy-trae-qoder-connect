@@ -105,6 +105,7 @@ ok("注册表：doubao kind 存在，默认渠道含 doubao，channelOf 映射�
   assert(registry.CHANNEL_KINDS.doubao !== undefined, "CHANNEL_KINDS 应有 doubao");
   eq(registry.CHANNEL_KINDS.doubao.multi, false, "doubao 是单例");
   const def = registry.DEFAULT_REGISTRY_CHANNELS.find((c) => c.kind === "doubao");
+  eq(def.displayName, "Doubao CN", "默认渠道英文名");
   assert(def !== undefined, "默认渠道表应含豆包");
   eq(def.id, "doubao", "默认 id");
   const ch = registry.channelOf({ id: "doubao", kind: "doubao", displayName: "豆包" });
@@ -205,6 +206,7 @@ ok("createDoubaoAdapter：构建模型列表，名字带倍率、thinkingLevelMa
   assert(models.some((m) => m.name.includes("·")), "模型名带倍率");
   const pro = models.find((m) => m.id === "doubao-2.1-pro");
   assert(pro !== undefined, "有豆包 2.1 Pro");
+  assert(pro.name.startsWith("Doubao CN 2.1 Pro"), "动态目录英文名");
   eq(pro.thinkingLevelMap.medium, "medium", "Pro 支持中档");
   eq(pro.input, ["text"], "只发文本");
 });
