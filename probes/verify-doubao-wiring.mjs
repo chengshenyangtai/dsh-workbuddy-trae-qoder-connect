@@ -168,10 +168,34 @@ ok("GET 只查，POST 并发合并，复查后才报告已签", async () => {
 });
 
 ok("未连接电脑版时复用去 App 领取入口", async () => {
-  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(false) }, clickDaily: async () => false };
+  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(false) }, clickDaily: async () => false, headlessDaily: async () => false };
   const result = await provider.doubaoCheckinAction(deps, "POST");
   eq(panel.normalizeClaim(channel, result).state, "manual", "手动领取");
   eq(panel.normalizeChannel(channel, { status: "signed-in" }, { claim: result }).checkin.state, "manual", "自动签到降级");
+});
+
+ok("无头浏览器：电脑版限制不报成功，连续轮询不重复启动", async () => {
+  let starts = 0, closes = 0;
+  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(false) },
+    clickDaily: async () => false, headlessDaily: async session => {
+      starts++; session.close = () => closes++; return "desktop-only";
+    } };
+  for (let i = 0; i < 2; i++) {
+    const result = await provider.doubaoCheckinAction(deps, "POST");
+    eq(result.state, "manual-required", "转手动");
+    assert(result.message.includes("仅允许电脑版"), "说明限制");
+  }
+  eq([starts, closes], [1, 1], "冷却和清理");
+});
+
+ok("无头浏览器：点击后保留浏览器到复查完成", async () => {
+  let clicked = false, closed = false;
+  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(clicked && !closed) },
+    clickDaily: async () => false, headlessDaily: async session => {
+      session.close = () => { closed = true; }; clicked = true; return true;
+    } };
+  eq((await provider.doubaoCheckinAction(deps, "POST")).state, "claimed", "复查确认");
+  assert(closed, "关闭浏览器");
 });
 
 // —— 3. 状态文档 ——

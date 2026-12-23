@@ -92,55 +92,7 @@ async function runCheck() {
   if (cookies === "" || deviceId === "") process.exitCode = 1;
 }
 
-/** 平台候选浏览器路径。 */
-function browserCandidates() {
-  const candidates = [];
-  if (explicitBrowser !== undefined && explicitBrowser !== "") candidates.push(explicitBrowser);
-  if (process.platform === "darwin") {
-    const bundles = [
-      "Google Chrome.app",
-      "Google Chrome Beta.app",
-      "Google Chrome Canary.app",
-      "Chromium.app",
-      "Microsoft Edge.app",
-      "Brave Browser.app",
-    ];
-    for (const bundle of bundles) {
-      for (const root of ["/Applications", path.join(HOME, "Applications")]) {
-        const app = path.join(root, bundle);
-        const plist = path.join(app, "Contents", "Info.plist");
-        if (!fs.existsSync(plist)) continue;
-        const r = spawnSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleExecutable", plist], { encoding: "utf8", timeout: 5000 });
-        const exe = (r.stdout ?? "").trim();
-        if (r.status === 0 && exe !== "") candidates.push(path.join(app, "Contents", "MacOS", exe));
-      }
-    }
-  } else if (process.platform === "win32") {
-    for (const root of [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean)) {
-      for (const rel of [["Google", "Chrome", "Application", "chrome.exe"], ["Microsoft", "Edge", "Application", "msedge.exe"]]) {
-        candidates.push(path.join(root, ...rel));
-      }
-    }
-  } else {
-    for (const bin of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"]) {
-      candidates.push(bin);
-    }
-  }
-  return candidates;
-}
-
-function findBrowser() {
-  for (const candidate of browserCandidates()) {
-    if (candidate.includes(path.sep)) {
-      if (fs.existsSync(candidate)) return candidate;
-    } else {
-      const r = spawnSync("which", [candidate], { encoding: "utf8" });
-      const resolved = (r.stdout ?? "").trim();
-      if (r.status === 0 && resolved !== "") return resolved;
-    }
-  }
-  return undefined;
-}
+import { findBrowser } from "./doubao-browser.mjs";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -317,7 +269,7 @@ async function captureFingerprint(port, timeoutMs = 10000) {
 }
 
 async function runLogin() {
-  const browser = findBrowser();
+  const browser = findBrowser(explicitBrowser);
   if (browser === undefined) {
     log("没有找到 Chrome / Edge / Chromium / Brave。请安装其中之一或用 --browser 指定可执行文件路径。");
     process.exitCode = 1;

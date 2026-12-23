@@ -44,6 +44,7 @@ const FILES = [
 	"scripts/export-trae-plain.mjs",
 	"scripts/trae-vault.mjs",
 	"scripts/workbuddy-login.mjs",
+	"scripts/doubao-browser.mjs",
 	"scripts/doubao-login.mjs",
 ];
 
