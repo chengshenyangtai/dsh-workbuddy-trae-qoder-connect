@@ -5,10 +5,10 @@
  * 钉死：
  *   1. 注册表：`CHANNEL_KINDS` 含 doubao；默认渠道含 `{id:"doubao",kind:"doubao"}`；
  *      `channelOf` 给出 provider=doubao 与 /plugins/dsh-doubao-connect/{status,checkin}；
- *   2. 面板：`normalizeChannel` 能归一化豆包状态文档（登录/额度/签到 unsupported）；
+ *   2. 面板：`normalizeChannel` 能归一化豆包状态文档（登录/额度/签到状态）；
  *      `KIND_ADAPTERS` 覆盖 doubao 且 autoClaim=false；
  *   3. 适配器：`createDoubaoAdapter` 能在 stub 宿主下构建（模型带倍率名、档位映射）；
- *   4. 状态文档：未登录给 signed-out；登录后带模型/额度/checkin unsupported。
+ *   4. 状态文档：未登录给 signed-out；登录后带模型/额度/checkin。
  *
  * 用法：node probes/verify-doubao-wiring.mjs [--installed]
  */
@@ -119,13 +119,13 @@ ok("注册表：doubao kind 存在，默认渠道含 doubao，channelOf 映射�
 // —— 2. 面板归一化 ——
 const channel = { id: "doubao", provider: "doubao", displayName: "豆包", kind: "doubao", credentialHint: "connect-auth/doubao.json" };
 
-ok("面板：豆包状态文档归一化（已登录 + 额度 + 签到 unsupported）", () => {
+ok("面板：豆包状态文档归一化（已登录 + 额度 + 签到状态）", () => {
   const row = panel.normalizeChannel(channel, {
     status: "signed-in",
     account: "测试账号",
     models: [{ id: "doubao", name: "豆包 快速", rate: "x0.5" }, { id: "glm-5.3", name: "GLM 5.3", rate: "x0.8 限时优惠" }],
     credits: { remaining: 8500, total: 11000, groups: [{ label: "月度额度", remaining: 8500, total: 11000 }] },
-    checkin: { supported: false, reason: "豆包渠道暂不支持插件侧签到" },
+    checkin: { state: "claimable", reward: 200 },
   });
   eq(row.state, "signed-in", "状态");
   eq(row.account, "测试账号", "账号");
@@ -133,7 +133,8 @@ ok("面板：豆包状态文档归一化（已登录 + 额度 + 签到 unsupport
   eq(row.models[0].rate, "x0.5", "模型倍率透传");
   eq(row.credits.value, 8500, "额度剩余");
   assert(row.credits.label.replace(/,/g, "").includes("8500"), "额度标签");
-  eq(row.checkin.state, "unsupported", "签到 unsupported");
+  eq(row.checkin.state, "claimable", "签到状态");
+  eq(row.checkin.reward, 200, "每日奖励");
 });
 
 ok("面板：豆包未登录（signed-out）归一化", () => {
@@ -141,11 +142,36 @@ ok("面板：豆包未登录（signed-out）归一化", () => {
   eq(row.state, "signed-out", "状态");
 });
 
-ok("面板：豆包不发自动签到（KIND_ADAPTERS.doubao.autoClaim=false）", () => {
-  // 通过行为验证：probeChannel 带 autoCheckin 时不应打 checkinPath
-  // 这里用 normalizeChannel + summarize 的公开行为就能钉住适配表已登记。
-  const row = panel.normalizeChannel(channel, { status: "signed-out" });
-  assert(row.kind === "doubao", "kind 保留");
+const daily = (done, status = 1, mode = 2) => provider.dailyStatus({ data: { tasks: [{
+  campaign_code: "daily_signin", task_status: status, reward_mode: mode,
+  daily_checkin: { checked_in_today: done, reward: { reward_amount: "200" } },
+}] } });
+
+ok("每日活动：可签、已签、未满足、无活动", () => {
+  eq(daily(false), { state: "claimable", reward: 200 }, "直接领取");
+  eq(daily(false, 2, 0).state, "claimable", "可签");
+  eq(daily(true).state, "already-claimed", "已签");
+  eq(daily(false, 1, 0).state, "unsupported", "未满足");
+  eq(provider.dailyStatus({ data: { tasks: [] } }).state, "unsupported", "无活动");
+});
+
+ok("GET 只查，POST 并发合并，复查后才报告已签", async () => {
+  let clicks = 0;
+  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(clicks > 0) },
+    clickDaily: async () => { clicks++; return true; } };
+  eq((await provider.doubaoCheckinAction(deps)).state, "claimable", "GET");
+  eq(clicks, 0, "只读");
+  const claim = () => provider.doubaoCheckinAction(deps, "POST");
+  eq((await Promise.all([claim(), claim()])).map(r => r.state), ["claimed", "claimed"], "确认成功");
+  eq((await claim()).state, "already-claimed", "已签不再点");
+  eq(clicks, 1, "仅一次");
+});
+
+ok("未连接电脑版时复用去 App 领取入口", async () => {
+  const deps = { store: { read: () => ({}) }, client: { fetchDaily: async () => daily(false) }, clickDaily: async () => false };
+  const result = await provider.doubaoCheckinAction(deps, "POST");
+  eq(panel.normalizeClaim(channel, result).state, "manual", "手动领取");
+  eq(panel.normalizeChannel(channel, { status: "signed-in" }, { claim: result }).checkin.state, "manual", "自动签到降级");
 });
 
 // —— 3. 状态文档 ——
@@ -174,7 +200,7 @@ ok("状态文档：登录后带模型/额度，额度失败降级成 quotaError 
   });
   eq(doc.status, "signed-in", "状态");
   eq(doc.account, "测试账号", "账号");
-  eq(doc.checkin.state ?? doc.checkin.supported, false, "签到 unsupported");
+  eq(doc.checkin.state, "failed", "缺少任务列表不影响额度");
   eq(doc.credits.remaining, 8500, "额度解析（11000-2500）");
   eq(doc.credits.total, 11000, "额度总额");
   const failed = await provider.doubaoWebStatus({
