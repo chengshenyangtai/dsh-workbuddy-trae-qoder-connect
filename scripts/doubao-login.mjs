@@ -328,13 +328,15 @@ async function runLogin() {
   const child = spawn(browser, [
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${PROFILE_DIR}`,
+    "--new-window",
+    "--start-maximized",
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-features=Translate",
     LOGIN_URL,
   ], { stdio: "ignore" });
   try {
-    log("已打开浏览器窗口，请用【抖音 APP】扫码登录豆包（豆包 APP 扫码无效）。");
+    log("正在启动独立浏览器窗口…");
     log("登录完成后脚本会自动继续，无需手动关闭窗口。");
     const deadline = Date.now() + LOGIN_TIMEOUT_MS;
     const wsUrl = await waitForDevtools(port, Math.min(deadline, Date.now() + 20000));
@@ -343,6 +345,13 @@ async function runLogin() {
       process.exitCode = 1;
       return;
     }
+    if (process.platform === "darwin" && child.pid) {
+      const result = spawnSync("/usr/bin/osascript", ["-l", "JavaScript", "-e",
+        `ObjC.import("AppKit"); const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${child.pid}); app.unhide; app.activateWithOptions(3);`],
+        { encoding: "utf8", timeout: 4000 });
+      if (result.stdout?.trim() !== "true") log("未能确认窗口已置前，请在程序坞选择独立的 Chrome 窗口。");
+    }
+    log("请在豆包页面点击「登录」，按页面提示完成登录。");
     let lastNote = 0;
     while (Date.now() < deadline) {
       let cookies = [];
