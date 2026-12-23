@@ -29,9 +29,10 @@
  * 校验三条线都在 —— 从 ctx 解析、加兼容垫片、送进 adapter —— 便宜、无副作用、CI 能跑。
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * 源码目录：默认读**仓库自身**（相对本脚本），所以它校验的是真正被提交的那份；
@@ -44,9 +45,11 @@ import { join } from 'node:path';
  */
 const USE_INSTALLED = process.argv.includes('--installed');
 const REPO_ROOT = join(homedir(), '.dsh', 'repos', 'dsh-workbuddy-trae-qoder-connect');
+const HERE = dirname(fileURLToPath(import.meta.url));
+// 默认读本仓库（探针所在目录的上一级）；仓库 clone 到别处也能跑。
 const SRC = USE_INSTALLED
   ? join(homedir(), '.dsh', 'profiles', 'desktop', 'node_modules', process.env.DSH_CONNECT_DIR ?? 'dsh-workbuddy-trae-qoder-connect', 'lib', 'providers')
-  : join(REPO_ROOT, 'lib', 'providers');
+  : (existsSync(join(HERE, '..', 'lib', 'providers')) ? join(HERE, '..', 'lib', 'providers') : join(REPO_ROOT, 'lib', 'providers'));
 
 let pass = 0;
 let fail = 0;
@@ -55,7 +58,7 @@ const ok = (label, cond, extra = '') => {
   else { fail += 1; console.log(`  FAIL  ${label}${extra ? '   ' + extra : ''}`); }
 };
 
-const PROVIDERS = ['trae', 'qoder', 'workbuddy'];
+const PROVIDERS = ['trae', 'qoder', 'workbuddy', 'doubao'];
 
 /**
  * 源码里 `new PiAiAdapter(` / `new WorkBuddyPiAiAdapter(` 的实参里是否出现 `resolveAttachments`。

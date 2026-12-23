@@ -2,7 +2,14 @@
 
 ![三家免费额度，一个模型下拉](assets/social-preview.png)
 
-**WorkBuddy（国区版 + 国际版）、Qoder CN、Trae CN 的免费额度都能在这里用起来。这一个插件把三家接进 DeepSeek Harness：一个模型下拉、一份对话历史，打开面板顺手把能领的积分领掉。国际版另有限时免费模型（`deepseek-v4.1-flash` 当前 `x0.00`）。**
+**WorkBuddy（国区版 + 国际版）、Qoder CN、Trae CN、豆包的账号额度都能在这里用起来。这一个插件把四家接进 DeepSeek Harness：一个模型下拉、一份对话历史，打开面板顺手把能领的积分领掉。国际版另有限时免费模型（`deepseek-v4.1-flash` 当前 `x0.00`）。**
+
+## 豆包账号渠道（实验性）
+
+已有自定义渠道列表时，在面板添加「豆包」并重启 DSH。在插件目录执行 `node scripts/doubao-login.mjs`，在独立浏览器窗口完成登录。脚本将会话保存在 `~/.dsh/connect-auth/doubao.json`，请勿分享或提交。运行 `node scripts/doubao-login.mjs --check` 只检查本地文件。
+
+使用豆包网页账号的可用额度，不接火山方舟。上游决定实际扣减，插件无法保证只扣免费额度。支持文本流、模型目录、思考档位和额度查询。工具调用依赖模型按提示输出，由 DSH 执行。暂不支持图片和签到。网页接口可能变动，遇到验证请在官网处理。
+
 
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 

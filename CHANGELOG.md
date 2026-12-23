@@ -1,5 +1,9 @@
 # 修复记录
 
+## 0.3.12 · 2026-12-23
+
+新增实验性豆包单账号渠道、登录脚本、额度面板和协议回归测试。同步脚本支持新目录和 --acp。
+
 ## 2026-12-23 (ftkey)
 
 - **Trae 限流被报成 502「上游错误」，并被重试 6 次（0.3.11）**：上游把限流放在 HTTP 200 的 `event:error` 帧里（`{"code":4011,"message":"We're sorry, your requests have exceeded the rate limit..."}`），插件当成普通 `upstream` → shim 回 502，宿主按「上游故障」处理而 `SERVER` 可重试，于是一个明确说「别再发了」的限流被连打 6 次（1 次 + 5 次重试），反而加重风控；用户看到的文案也分不清是额度用完、登录失效还是限流。实测确认这是**账号级**限流：换模型 / function / 请求体都回 4011，同账号的倍率接口与额度接口正常（余额 1198.51 / 1200），假 token 先被 401 拦住（不是 IP 级）。修复三处：① 新增 `isTraeRateLimitError`（业务码 4011 或文案）→ `kind: rate_limited` → shim 回 **429**（宿主据此归 `RATE_LIMIT`）；② 错误文案说人话（是限流、不是额度用完、不是登录失效、不要重试）；③ Trae profile 的 `retryPolicy` 去掉 `RATE_LIMIT`，其余码字与 `maxRetries`/退避**逐字保持宿主默认**（只改限流这一处）。其它上游错误（2001 / 4001）行为不变，仍是 502。新增 `probes/verify-trae-rate-limit.mjs`（24 项，5 处撤回逐一变红；用真实 0.3.0-rc.4 `dsh-llm` 校验码字合法）。

@@ -10,7 +10,7 @@
  *   node scripts/sync-to-profile.mjs            # 同步
  *   node scripts/sync-to-profile.mjs --check    # 只报差异，不写
  */
-import { copyFileSync, readFileSync, statSync, existsSync } from "node:fs";
+import { mkdirSync, renameSync, copyFileSync, readFileSync, statSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -35,6 +35,7 @@ const FILES = [
 	"lib/providers/workbuddy/index.js",
 	"lib/providers/workbuddy/bin.js",
 	"lib/providers/workbuddy/variants-CnrmSn0Q.js",
+	"lib/providers/doubao/index.js",
 	"lib/shared/catalog-diff.js",
 	"lib/shared/hidden.js",
 	"lib/shared/http.js",
@@ -43,11 +44,12 @@ const FILES = [
 	"scripts/export-trae-plain.mjs",
 	"scripts/trae-vault.mjs",
 	"scripts/workbuddy-login.mjs",
+	"scripts/doubao-login.mjs",
 ];
 
 /** 目标包目录：按 profile 的依赖键找，不写死包名。 */
 function installedDir() {
-	const profile = join(homedir(), ".dsh", "profiles", "desktop");
+	const profile = join(homedir(), ".dsh", "profiles", process.argv.includes("--acp") ? "acp" : "desktop");
 	if (process.env.DSH_CONNECT_DIR) return join(profile, "node_modules", process.env.DSH_CONNECT_DIR);
 	const root = join(profile, "node_modules");
 	try {
@@ -83,7 +85,12 @@ for (const rel of FILES) {
 		continue;
 	}
 	const before = existsSync(to) ? hashOf(to) : "(不存在)";
-	if (!check) copyFileSync(from, to);
+	if (!check) {
+		mkdirSync(dirname(to), { recursive: true });
+		const temp = to + ".tmp-" + process.pid;
+		copyFileSync(from, temp);
+		renameSync(temp, to);
+	}
 	copied++;
 	console.log(`${check ? "DIFF" : "COPY"}  ${rel}  ${before} -> ${hashOf(from)}  (${statSync(from).size} B)`);
 }
