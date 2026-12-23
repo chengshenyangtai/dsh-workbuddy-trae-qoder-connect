@@ -507,6 +507,8 @@ async function finishLogin(pairs, fingerprint) {
     // 只有真的拿到模型行才算通过 —— HTTP 200 也可能回一个没有模型的空壳文档。
     if (response.ok && (code === 0 || Number.isNaN(code) || code === 10000) && hasRows) {
       log(`会话校验通过：brief_list 返回 ${json.data.model_list.item_list.length} 个模型。`);
+    } else if (response.ok && (code === 0 || code === 10000) && Array.isArray(json?.data?.entry_list)) {
+      log("豆包返回了功能菜单，未提供模型列表。插件会使用缓存或内置模型，登录状态以额度查询和对话为准。");
     } else if (code === 710022004 || code === 710022002) {
       log(`⚠️ 会话校验被风控拦下（${code}）。凭据已保存，但大概率发不出请求；`);
       log("   请到 www.doubao.com 用这个账号正常对话一次（必要时过滑块），再重跑本脚本。");
